@@ -8,7 +8,15 @@ use ratatui::{
 };
 
 pub fn render(f: &mut Frame, area: Rect, app: &App) {
-    let path_str = app.current_dir.display().to_string();
+    let path_str = if app.process_memory {
+        if app.history.is_empty() {
+            "Process memory | 10s average RSS".to_owned()
+        } else {
+            format!("Process memory / {}", app.get_current_tree().map(|tree| tree.name()).unwrap_or_default())
+        }
+    } else {
+        app.current_dir.display().to_string()
+    };
     let text = Span::styled(
         crate::ui::fit_label(&path_str, area.width.into()),
         Style::default().fg(Color::Cyan),

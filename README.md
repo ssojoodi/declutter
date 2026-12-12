@@ -87,3 +87,16 @@ MIT
 ## Contributing
 
 Contributions welcome! Please feel free to submit issues or pull requests.
+
+## Process memory on Linux
+
+Run `declutter --mem` (or `--memory`) to open the process memory treemap.
+Declutter samples readable processes about once a second during a ten-second
+countdown, then shows their time-weighted average resident set size (RSS).
+Processes that exit during the window contribute zero while absent. RSS includes
+shared pages, so summing processes can double-count physical memory.
+
+The opening view groups processes by their first observed parent, exposing children of init and recognized session managers as independent families. Family totals include descendants. Press **Enter** to see child branches and the parent’s own **(self)** memory, or **Backspace** to go up.
+
+Use the arrow keys to select a process, **F** to list the selected family in tree order with PIDs and individual average RSS and swap. RSS includes resident shared pages. Swap reports Linux VmSwap (swapped private anonymous memory, excluding shared-memory swap). A dash means the measurement was unavailable. Use **F** again to return, or
+**Q** to quit during or after sampling. Run `declutter --help` for CLI options.

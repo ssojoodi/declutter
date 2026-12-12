@@ -20,6 +20,11 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
         .split(f.area());
 
     components::breadcrumb::render(f, chunks[0], app);
+    if let crate::app::AppState::Processes { rows, cursor } = &app.state {
+        components::explorer::render_processes(f, chunks[1], rows, *cursor);
+        components::status_bar::render(f, chunks[2], app);
+        return;
+    }
     if let crate::app::AppState::Files {
         folder,
         indices,
@@ -47,7 +52,7 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
                 children
                     .iter()
                     .enumerate()
-                    .filter(|(_, e)| e.is_dir)
+                    .filter(|(_, e)| e.is_dir || app.process_memory)
                     .map(|(i, e)| (i, e.total_size)),
                 chunks[1],
             )
@@ -81,3 +86,43 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
 #[cfg(test)]
 #[path = "../../tests/unit/ui.rs"]
 mod tests;
+
+pub fn render_measurement(
+    frame: &mut Frame,
+    elapsed: std::time::Duration,
+    window: std::time::Duration,
+) {
+    use ratatui::{
+        layout::Alignment,
+        style::{Color, Style},
+        widgets::{Gauge, Paragraph},
+    };
+
+    let area = frame.area();
+    let width = area.width.min(46);
+    let bar = ratatui::layout::Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + area.height.saturating_sub(4) / 2,
+        width,
+        area.height.min(4),
+    );
+    let rows = Layout::vertical([Constraint::Length(1); 4]).split(bar);
+    frame.render_widget(
+        Paragraph::new("MEMORY IN MOTION")
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(Color::Cyan)),
+        rows[0],
+    );
+    let remaining = window.saturating_sub(elapsed).as_secs_f64().ceil() as u64;
+    frame.render_widget(
+        Gauge::default()
+            .gauge_style(Style::default().fg(Color::Cyan))
+            .ratio((elapsed.as_secs_f64() / window.as_secs_f64()).min(1.0))
+            .label(format!("{remaining}s remaining")),
+        rows[2],
+    );
+    frame.render_widget(
+        Paragraph::new("Sampling process RSS  ·  Q quit").alignment(Alignment::Center),
+        rows[3],
+    );
+}

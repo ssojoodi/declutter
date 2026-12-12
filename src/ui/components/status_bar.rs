@@ -10,6 +10,8 @@ use ratatui::{
 
 fn hints(app: &App) -> &[&str] {
     match app.state {
+        AppState::Exploring if app.process_memory => &["↑↓←→ move", "Enter family", "Backspace up", "F list", "Q quit"],
+        AppState::Processes { .. } => &["↑↓ select", "F/Esc close", "Q quit"],
         AppState::Inspecting { .. } => &["Esc close", "Q quit"],
         AppState::Files { .. } => &["↑↓ select file", "F/Esc close", "Backspace back", "Q quit"],
         AppState::Exploring => &[
@@ -50,6 +52,11 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         AppState::Loading { .. } => "Scanning directory…".to_owned(),
         AppState::Error(msg) => msg.clone(),
         AppState::Inspecting { .. } => "Inspector".to_owned(),
+        AppState::Processes { rows, cursor } => format!("Process {} of {} · 10s averages", cursor + 1, rows.len()),
+        AppState::Exploring if app.process_memory => app
+            .get_selected_entry()
+            .map(|e| format!("{} | {} avg RSS", e.name(), format_size(e.total_size)))
+            .unwrap_or_else(|| "No selection".to_owned()),
         AppState::Files {
             indices, cursor, ..
         } if !indices.is_empty() => {

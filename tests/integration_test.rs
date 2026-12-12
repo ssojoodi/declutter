@@ -65,6 +65,7 @@ fn test_treemap_algorithm() {
     // Create test entries
     let entries = vec![
         DirEntry {
+            process: None,
             path: PathBuf::from("large"),
             total_size: 750,
             temp_size: 0,
@@ -74,6 +75,7 @@ fn test_treemap_algorithm() {
             is_dir: false,
         },
         DirEntry {
+            process: None,
             path: PathBuf::from("medium"),
             total_size: 250,
             temp_size: 0,

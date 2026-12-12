@@ -20,7 +20,41 @@ use declutter::{
     ui::render_ui,
 };
 
+mod process_memory;
+
 fn main() -> Result<()> {
+    let mut arguments = std::env::args_os().skip(1);
+    let argument = arguments.next();
+    let flag = argument.as_deref().and_then(|arg| arg.to_str());
+    if matches!(flag, Some("--help" | "-h")) {
+        println!(concat!(
+            "Declutter — disk and process memory treemaps\n\n",
+            "Usage:\n",
+            "  declutter [FOLDER]    Scan a folder (default: current directory)\n",
+            "  declutter --mem       Sample Linux process memory for 10 seconds\n",
+            "  declutter --memory    Alias for --mem\n",
+            "  declutter -- FOLDER   Scan a folder whose name starts with a dash\n",
+            "  declutter -h, --help  Show this help",
+        ));
+        return Ok(());
+    }
+    let end_of_options = flag == Some("--");
+    let memory = matches!(flag, Some("--mem" | "--memory"));
+    if !memory && !end_of_options && flag.is_some_and(|flag| flag.starts_with('-')) {
+        anyhow::bail!(
+            "Unknown option {}. Run declutter --help for usage.",
+            flag.unwrap()
+        );
+    }
+    let folder = if end_of_options {
+        arguments.next()
+    } else {
+        argument
+    };
+    anyhow::ensure!(
+        arguments.next().is_none(),
+        "Too many arguments. Run declutter --help for usage."
+    );
     if !io::stdout().is_terminal() {
         std::process::exit(1);
     }
@@ -29,8 +63,7 @@ fn main() -> Result<()> {
     let config = Config::load()?;
 
     // Get starting directory
-    let start_dir = std::env::args_os()
-        .nth(1)
+    let start_dir = folder
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().unwrap());
 
@@ -42,9 +75,14 @@ fn main() -> Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     // Create app
-    let mut app = App::new(config.clone(), start_dir.clone());
+    let mut app = App::new(config.clone(), start_dir);
 
-    let result = run_app(&mut terminal, &mut app, Scanner::new(config));
+    let result = if memory {
+        app.process_memory = true;
+        measure(&mut terminal, &mut app)
+    } else {
+        run_app(&mut terminal, &mut app, Scanner::new(config))
+    };
 
     // Restore terminal
     disable_raw_mode()?;
@@ -77,6 +115,33 @@ fn main() -> Result<()> {
             .with_context(|| format!("Could not open {:?} in {}", shell, folder.display()));
     }
     Ok(())
+}
+
+fn measure(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+) -> Result<Option<PathBuf>> {
+    const WINDOW: Duration = process_memory::WINDOW;
+    let started = std::time::Instant::now();
+    let worker = thread::Builder::new()
+        .name("process-memory".into())
+        .spawn(|| process_memory::sample(WINDOW))?;
+    while !worker.is_finished() {
+        let elapsed = started.elapsed();
+        terminal.draw(|frame| declutter::ui::render_measurement(frame, elapsed, WINDOW))?;
+        if event::poll(Duration::from_millis(80))? {
+            if let Event::Key(key) = event::read()? {
+                if matches!(handle_key_event(key), Some(Message::Quit)) {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+    let tree = worker
+        .join()
+        .map_err(|_| anyhow::anyhow!("Memory sampler stopped unexpectedly"))??;
+    app.update(Message::ScanComplete(tree));
+    explore(terminal, app)
 }
 
 fn run_app(
@@ -119,6 +184,13 @@ fn run_app(
         Ok(tree) => Message::ScanComplete(tree),
         Err(error) => Message::ScanError(error.to_string()),
     });
+    explore(terminal, app)
+}
+
+fn explore(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+) -> Result<Option<PathBuf>> {
     loop {
         terminal.draw(|f| render_ui(f, app))?;
 

@@ -44,7 +44,9 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
 
 fn render_treemap(f: &mut Frame, area: Rect, app: &App, tree: &crate::models::DirEntry) {
     if app.tiles.is_empty() {
-        let message = if tree.children.as_ref().is_none_or(Vec::is_empty) {
+        let message = if app.process_memory {
+            "No processes with recorded resident memory"
+        } else if tree.children.as_ref().is_none_or(Vec::is_empty) {
             "Empty folder"
         } else {
             "No subfolders. Press F to show files."
@@ -130,7 +132,12 @@ fn fitting_file_list(entry: &DirEntry, area: Rect) -> Option<Vec<Line<'static>>>
     }
 
     let mut lines = Vec::new();
-    for file in entry.children.as_ref()?.iter().filter(|child| !child.is_dir) {
+    for file in entry
+        .children
+        .as_ref()?
+        .iter()
+        .filter(|child| !child.is_dir)
+    {
         if lines.len() == available_rows {
             return None;
         }
@@ -195,3 +202,51 @@ pub fn render_files(
 #[cfg(test)]
 #[path = "../../../tests/unit/explorer.rs"]
 mod tests;
+
+pub fn render_processes(
+    f: &mut Frame,
+    area: Rect,
+    rows: &[(usize, crate::models::dir_entry::ProcessMemory)],
+    cursor: usize,
+) {
+    use ratatui::layout::Constraint;
+    use ratatui::widgets::{Row, Table};
+    let available = area.height.saturating_sub(1) as usize;
+    let offset = (cursor + 1).saturating_sub(available);
+    let name_width = area.width.saturating_sub(26) as usize;
+    let visible =
+        rows.iter()
+            .enumerate()
+            .skip(offset)
+            .take(available)
+            .map(|(index, (depth, process))| {
+                let indent = (depth * 2).min(name_width.saturating_sub(4));
+                let label = format!(
+                    "{}{}",
+                    " ".repeat(indent),
+                    crate::ui::fit_label(&process.name, name_width.saturating_sub(indent))
+                );
+                let row = Row::new([
+                    label,
+                    process.pid.to_string(),
+                    compact_size(process.rss),
+                    process.swap.map(compact_size).unwrap_or_else(|| "—".into()),
+                ]);
+                if index == cursor {
+                    row.style(Style::default().add_modifier(Modifier::REVERSED))
+                } else {
+                    row
+                }
+            });
+    let table = Table::new(
+        visible,
+        [
+            Constraint::Fill(1),
+            Constraint::Length(7),
+            Constraint::Length(8),
+            Constraint::Length(8),
+        ],
+    )
+    .header(Row::new(["Process", "PID", "RSS", "Swap"]).style(Style::default().fg(Color::Cyan)));
+    f.render_widget(table, area);
+}

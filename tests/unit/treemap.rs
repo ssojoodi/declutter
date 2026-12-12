@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 fn create_test_entry(name: &str, size: u64) -> DirEntry {
     DirEntry {
+        process: None,
         path: PathBuf::from(name),
         total_size: size,
         temp_size: 0,
