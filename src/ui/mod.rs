@@ -21,7 +21,7 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
 
     components::breadcrumb::render(f, chunks[0], app);
     if let crate::app::AppState::Processes { rows, cursor } = &app.state {
-        components::explorer::render_processes(f, chunks[1], rows, *cursor);
+        components::explorer::render_processes(f, chunks[1], rows, *cursor, app.power);
         components::status_bar::render(f, chunks[2], app);
         return;
     }
@@ -91,6 +91,7 @@ pub fn render_measurement(
     frame: &mut Frame,
     elapsed: std::time::Duration,
     window: std::time::Duration,
+    power: bool,
 ) {
     use ratatui::{
         layout::Alignment,
@@ -108,9 +109,13 @@ pub fn render_measurement(
     );
     let rows = Layout::vertical([Constraint::Length(1); 4]).split(bar);
     frame.render_widget(
-        Paragraph::new("MEMORY IN MOTION")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Cyan)),
+        Paragraph::new(if power {
+            "POWER IN MOTION"
+        } else {
+            "MEMORY IN MOTION"
+        })
+        .alignment(Alignment::Center)
+        .style(Style::default().fg(Color::Cyan)),
         rows[0],
     );
     let remaining = window.saturating_sub(elapsed).as_secs_f64().ceil() as u64;
@@ -122,7 +127,12 @@ pub fn render_measurement(
         rows[2],
     );
     frame.render_widget(
-        Paragraph::new("Sampling process RSS  ·  Q quit").alignment(Alignment::Center),
+        Paragraph::new(if power {
+            "Sampling CPU activity  ·  Q quit"
+        } else {
+            "Sampling process RSS  ·  Q quit"
+        })
+        .alignment(Alignment::Center),
         rows[3],
     );
 }

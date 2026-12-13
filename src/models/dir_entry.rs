@@ -6,6 +6,7 @@ pub struct ProcessMemory {
     pub pid: u32,
     pub name: String,
     pub rss: u64,
+    pub power: Option<u64>,
     pub swap: Option<u64>,
 }
 

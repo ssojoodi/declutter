@@ -50,6 +50,7 @@ fn memory_process_list_is_scoped_to_selected_family() {
         node.process = Some(Box::new(ProcessMemory {
             pid,
             name: name.into(),
+            power: None,
             rss: 4096,
             swap: None,
         }));

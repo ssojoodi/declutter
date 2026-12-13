@@ -8,11 +8,21 @@ use ratatui::{
 };
 
 pub fn render(f: &mut Frame, area: Rect, app: &App) {
-    let path_str = if app.process_memory {
+    let path_str = if let Some(unit) = app.power {
+        unit.title().to_owned()
+    } else if app.process_memory {
         if app.history.is_empty() {
-            "Process memory | 10s average RSS".to_owned()
+            format!(
+                "Process memory | {}s average RSS",
+                app.sample_window.as_secs()
+            )
         } else {
-            format!("Process memory / {}", app.get_current_tree().map(|tree| tree.name()).unwrap_or_default())
+            format!(
+                "Process memory / {}",
+                app.get_current_tree()
+                    .map(|tree| tree.name())
+                    .unwrap_or_default()
+            )
         }
     } else {
         app.current_dir.display().to_string()

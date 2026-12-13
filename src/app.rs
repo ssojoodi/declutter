@@ -27,7 +27,30 @@ pub enum AppState {
     Error(String),
 }
 
+#[derive(Clone, Copy)]
+pub enum PowerUnit {
+    Watts,
+    CpuShare,
+}
+
+impl PowerUnit {
+    pub fn format(self, value: u64) -> String {
+        match self {
+            Self::Watts => format!("{:.3} W", value as f64 / 1_000_000.0),
+            Self::CpuShare => format!("{:.2}%", value as f64 / 100.0),
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Watts => "Est. CPU package power",
+            Self::CpuShare => "CPU-time share (watts unavailable)",
+        }
+    }
+}
+
 pub struct App {
+    pub power: Option<PowerUnit>,
+    pub sample_window: std::time::Duration,
     pub(crate) tiles: Vec<(usize, ratatui::layout::Rect)>,
     pub state: AppState,
     pub process_memory: bool,
@@ -40,6 +63,7 @@ pub struct App {
 
 pub enum Command {
     None,
+    Refresh,
     OpenShell(PathBuf),
     Quit,
 }
@@ -53,6 +77,8 @@ impl App {
             },
             tiles: Vec::new(),
             process_memory: false,
+            power: None,
+            sample_window: std::time::Duration::ZERO,
             config,
             current_dir: start_dir.clone(),
             dir_tree: None,
@@ -208,6 +234,8 @@ impl App {
                 _ => Command::None,
             },
             Message::OpenShell => Command::None,
+            Message::Refresh if self.process_memory => Command::Refresh,
+            Message::Refresh => Command::None,
             Message::Quit => Command::Quit,
         }
     }
