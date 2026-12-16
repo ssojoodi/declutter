@@ -18,6 +18,7 @@ pub fn handle_key_event(key: KeyEvent) -> Option<Message> {
         KeyCode::Backspace | KeyCode::Esc => Some(Message::GoUp),
 
 
+        KeyCode::Char('r' | 'R') => Some(Message::Refresh),
         KeyCode::Char('f') | KeyCode::Char('F') => Some(Message::ToggleFiles),
         KeyCode::Char('i') | KeyCode::Char('I') => Some(Message::Inspect),
 

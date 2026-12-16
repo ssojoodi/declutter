@@ -2,7 +2,17 @@ use std::path::PathBuf;
 use super::FileType;
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct ProcessMemory {
+    pub pid: u32,
+    pub name: String,
+    pub rss: u64,
+    pub power: Option<u64>,
+    pub swap: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct DirEntry {
+    pub process: Option<Box<ProcessMemory>>,
     pub path: PathBuf,
     pub total_size: u64,
     pub temp_size: u64,
@@ -15,6 +25,7 @@ pub struct DirEntry {
 impl DirEntry {
     pub fn new(path: PathBuf, is_dir: bool) -> Self {
         Self {
+            process: None,
             path,
             total_size: 0,
             temp_size: 0,

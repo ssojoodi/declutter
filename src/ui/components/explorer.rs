@@ -44,7 +44,11 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
 
 fn render_treemap(f: &mut Frame, area: Rect, app: &App, tree: &crate::models::DirEntry) {
     if app.tiles.is_empty() {
-        let message = if tree.children.as_ref().is_none_or(Vec::is_empty) {
+        let message = if app.power.is_some() {
+            "No attributable CPU activity"
+        } else if app.process_memory {
+            "No processes with recorded resident memory"
+        } else if tree.children.as_ref().is_none_or(Vec::is_empty) {
             "Empty folder"
         } else {
             "No subfolders. Press F to show files."
@@ -102,9 +106,12 @@ fn render_node(f: &mut Frame, entry: &crate::models::DirEntry, rect: Rect, app: 
     let name = crate::ui::fit_label(&entry.name(), usize::from(text_area.width));
     let mut lines = vec![Line::from(name)];
     if text_area.height > 1 {
-        lines.push(Line::from(compact_size(entry.total_size)));
+        lines.push(Line::from(app.power.map_or_else(
+            || compact_size(entry.total_size),
+            |unit| unit.format(entry.total_size),
+        )));
     }
-    if let Some(files) = fitting_file_list(entry, text_area) {
+    if let Some(files) = fitting_file_list(entry, text_area, app.power) {
         lines.push(Line::default());
         lines.extend(files);
     }
@@ -123,19 +130,31 @@ fn render_node(f: &mut Frame, entry: &crate::models::DirEntry, rect: Rect, app: 
     f.render_widget(Paragraph::new(lines).style(label_style), text_area);
 }
 
-fn fitting_file_list(entry: &DirEntry, area: Rect) -> Option<Vec<Line<'static>>> {
+fn fitting_file_list(
+    entry: &DirEntry,
+    area: Rect,
+    power: Option<crate::app::PowerUnit>,
+) -> Option<Vec<Line<'static>>> {
     let available_rows = usize::from(area.height.saturating_sub(3));
     if available_rows == 0 {
         return None;
     }
 
     let mut lines = Vec::new();
-    for file in entry.children.as_ref()?.iter().filter(|child| !child.is_dir) {
+    for file in entry
+        .children
+        .as_ref()?
+        .iter()
+        .filter(|child| !child.is_dir)
+    {
         if lines.len() == available_rows {
             return None;
         }
         let name = file.path.file_name()?.to_string_lossy();
-        let size = compact_size(file.total_size);
+        let size = power.map_or_else(
+            || compact_size(file.total_size),
+            |unit| unit.format(file.total_size),
+        );
         let gap = usize::from(area.width).saturating_sub(2 + name.width() + size.len());
         if gap < 2 || name.contains(char::is_control) {
             return None;
@@ -195,3 +214,65 @@ pub fn render_files(
 #[cfg(test)]
 #[path = "../../../tests/unit/explorer.rs"]
 mod tests;
+
+pub fn render_processes(
+    f: &mut Frame,
+    area: Rect,
+    rows: &[(usize, crate::models::dir_entry::ProcessMemory)],
+    cursor: usize,
+    power: Option<crate::app::PowerUnit>,
+) {
+    use ratatui::layout::Constraint;
+    use ratatui::widgets::{Row, Table};
+    let available = area.height.saturating_sub(1) as usize;
+    let offset = (cursor + 1).saturating_sub(available);
+    let name_width = area.width.saturating_sub(26) as usize;
+    let visible =
+        rows.iter()
+            .enumerate()
+            .skip(offset)
+            .take(available)
+            .map(|(index, (depth, process))| {
+                let indent = (depth * 2).min(name_width.saturating_sub(4));
+                let label = format!(
+                    "{}{}",
+                    " ".repeat(indent),
+                    crate::ui::fit_label(&process.name, name_width.saturating_sub(indent))
+                );
+                let row = if let Some(unit) = power {
+                    Row::new(vec![
+                        label,
+                        process.pid.to_string(),
+                        unit.format(process.power.unwrap_or_default()),
+                    ])
+                } else {
+                    Row::new([
+                        label,
+                        process.pid.to_string(),
+                        compact_size(process.rss),
+                        process.swap.map(compact_size).unwrap_or_else(|| "—".into()),
+                    ])
+                };
+                if index == cursor {
+                    row.style(Style::default().add_modifier(Modifier::REVERSED))
+                } else {
+                    row
+                }
+            });
+    let mut widths = vec![
+        Constraint::Fill(1),
+        Constraint::Length(7),
+        Constraint::Length(9),
+    ];
+    let headers = match power {
+        Some(crate::app::PowerUnit::Watts) => vec!["Process", "PID", "Est. W"],
+        Some(crate::app::PowerUnit::CpuShare) => vec!["Process", "PID", "CPU share"],
+        None => {
+            widths.push(Constraint::Length(8));
+            vec!["Process", "PID", "RSS", "Swap"]
+        }
+    };
+    let table = Table::new(visible, widths)
+        .header(Row::new(headers).style(Style::default().fg(Color::Cyan)));
+    f.render_widget(table, area);
+}

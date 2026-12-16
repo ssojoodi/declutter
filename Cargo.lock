@@ -188,6 +188,7 @@ dependencies = [
  "crossterm",
  "glob",
  "jwalk",
+ "libc",
  "ratatui",
  "rusqlite",
  "serde",

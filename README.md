@@ -43,6 +43,8 @@ You can also run `./declutter` directly from the extracted folder. The installer
 
 ### Keyboard Controls
 
+In both `--mem` and `--power`, press **R** from the treemap or process list to take a new three-second sample and return to the top-level treemap.
+
 - **Arrow Keys** / **hjkl**: Select the neighboring block in that direction
 - **f**: Show the selected folder’s direct files, largest first. Use **↑/↓** to scroll and **f**, **Esc**, or **Backspace** to return. In a folder with no subfolders, **f** lists the current folder’s files.
 - **Space** / **Enter**: Open selected directory
@@ -87,3 +89,31 @@ MIT
 ## Contributing
 
 Contributions welcome! Please feel free to submit issues or pull requests.
+
+## Process memory on Linux
+
+Run `declutter --mem` (or `--memory`) to open the process memory treemap.
+Declutter samples readable processes every 500 ms during a five-second
+countdown, then shows their time-weighted average resident set size (RSS).
+Processes that exit during the window contribute zero while absent. RSS includes
+shared pages, so summing processes can double-count physical memory.
+
+The opening view groups processes by their first observed parent, exposing children of init and recognized session managers as independent families. Family totals include descendants. Press **Enter** to see child branches and the parent’s own **(self)** memory, or **Backspace** to go up.
+
+Use the arrow keys to select a process, **F** to list the selected family in tree order with PIDs and individual average RSS and swap. RSS includes resident shared pages. Swap reports Linux VmSwap (swapped private anonymous memory, excluding shared-memory swap). A dash means the measurement was unavailable. Use **F** again to return, or
+**Q** to quit during or after sampling. Run `declutter --help` for CLI options.
+
+## Process power on Linux
+
+Run `declutter --power` to sample every 500 ms for five seconds. Use Enter to explore a
+process family and F to list its members. When Linux exposes readable RAPL
+package energy counters, Declutter estimates average watts by distributing each
+interval's package energy in proportion to the CPU ticks of observed processes.
+This includes package overhead. Intervals without attributable ticks are omitted.
+GPU, display, and other system power are outside this measurement. Short-lived
+processes may be missed between samples.
+
+When package counters are unavailable, the view displays each family's percentage
+of observed CPU time as an activity proxy. Declutter excludes its own PID from
+the displayed processes and the CPU-share denominator. Its estimated portion
+of package energy stays unattributed.

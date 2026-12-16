@@ -38,3 +38,44 @@ fn file_preview_only_changes_spare_cells_inside_its_folder() {
     assert!(preview.starts_with("  photo.jpg"));
     assert!(preview.ends_with("512B"));
 }
+
+#[test]
+fn memory_process_list_is_scoped_to_selected_family() {
+    use crate::models::dir_entry::ProcessMemory;
+    let mut app = App::new(Default::default(), "processes".into());
+    app.process_memory = true;
+    let mut root = DirEntry::new("processes".into(), true);
+    let make = |pid, name: &str, family| {
+        let mut node = DirEntry::new(format!("processes/{pid}").into(), family);
+        node.process = Some(Box::new(ProcessMemory {
+            pid,
+            name: name.into(),
+            power: None,
+            rss: 4096,
+            swap: None,
+        }));
+        node
+    };
+    let mut family = make(42, "parent", true);
+    family.add_child(make(43, "child", false));
+    root.add_child(family);
+    root.add_child(make(44, "unrelated", false));
+    app.update(Message::ScanComplete(root));
+    app.update(Message::ToggleFiles);
+    assert!(
+        matches!(&app.state, crate::app::AppState::Processes { rows, .. } if rows.len() == 2 && rows[1].0 == 1 && rows[1].1.pid == 43)
+    );
+    let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
+    terminal.draw(|frame| render_ui(frame, &mut app)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    for label in ["PID", "RSS", "Swap", "parent", "child", "4.00KB", "—"] {
+        assert!(text.contains(label));
+    }
+    assert!(!text.contains("unrelated"));
+}

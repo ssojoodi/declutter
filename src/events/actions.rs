@@ -11,5 +11,6 @@ pub enum Message {
     ScanComplete(DirEntry),
     ScanError(String),
     OpenShell,
+    Refresh,
     Quit,
 }
