@@ -3,7 +3,7 @@ use jwalk::WalkDirGeneric;
 use std::path::Path;
 
 use super::classifier::Classifier;
-use super::size_calculator::calculate_file_size;
+use super::size_calculator::{file_info, FileInfo};
 use crate::config::Config;
 use crate::models::DirEntry;
 
@@ -76,7 +76,7 @@ impl Scanner {
         excluded: Option<std::path::PathBuf>,
         mut on_folder: impl FnMut(&Path),
     ) -> Result<DirEntry> {
-        let walk = WalkDirGeneric::<((), u64)>::new(root)
+        let walk = WalkDirGeneric::<((), FileInfo)>::new(root)
             .max_depth(self.config.performance.max_depth)
             .parallelism(jwalk::Parallelism::RayonNewPool(
                 self.config.performance.parallelism,
@@ -94,13 +94,14 @@ impl Scanner {
                 }
                 for entry in children.iter_mut().flatten() {
                     if !entry.file_type().is_dir() {
-                        entry.client_state = calculate_file_size(&entry.path());
+                        entry.client_state = file_info(&entry.path());
                     }
                 }
             });
 
         // jwalk yields depth-first, even when workers read directories concurrently.
         // Keep only unfinished ancestors alongside the tree itself.
+        let mut seen = std::collections::HashSet::new();
         let mut open: Vec<(DirEntry, bool)> = Vec::new();
         for entry in walk.into_iter().flatten() {
             while open.len() > entry.depth() {
@@ -121,7 +122,10 @@ impl Scanner {
                 }
                 open.push((node, is_temp));
             } else {
-                node = node.with_size(entry.client_state, is_temp);
+                let mut usage = entry.client_state.usage;
+                usage.duplicate = entry.client_state.link.is_some_and(|id| !seen.insert(id));
+                node = node.with_size(usage.allocated, is_temp);
+                node.usage = usage;
                 node.finalize();
                 match open.last_mut() {
                     Some((parent, _)) => parent.add_child(node),

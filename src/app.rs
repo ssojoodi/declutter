@@ -1,3 +1,4 @@
+use crate::models::dir_entry::SizeMode;
 use std::path::PathBuf;
 
 use crate::config::Config;
@@ -20,9 +21,6 @@ pub enum AppState {
         folder: PathBuf,
         indices: Vec<usize>,
         cursor: usize,
-    },
-    Inspecting {
-        entry: DirEntry,
     },
     Error(String),
 }
@@ -53,6 +51,8 @@ pub struct App {
     pub sample_window: std::time::Duration,
     pub(crate) tiles: Vec<(usize, ratatui::layout::Rect)>,
     pub state: AppState,
+    pub inspecting: bool,
+    pub size_mode: SizeMode,
     pub process_memory: bool,
     pub config: Config,
     pub current_dir: PathBuf,
@@ -76,6 +76,8 @@ impl App {
                 tick: 0,
             },
             tiles: Vec::new(),
+            inspecting: false,
+            size_mode: SizeMode::Allocated,
             process_memory: false,
             power: None,
             sample_window: std::time::Duration::ZERO,
@@ -87,7 +89,53 @@ impl App {
         }
     }
 
+    fn folder(&self) -> Option<&DirEntry> {
+        self.get_selected_entry()
+            .or_else(|| self.get_current_tree())
+    }
+
+    pub fn focused_entry(&self) -> Option<&DirEntry> {
+        let folder = self.folder()?;
+        match &self.state {
+            AppState::Files {
+                indices, cursor, ..
+            } => folder.children.as_ref()?.get(*indices.get(*cursor)?),
+            AppState::Exploring => Some(folder),
+            _ => None,
+        }
+    }
+
+    fn open_files(&mut self, focus: Option<PathBuf>) {
+        if let Some(folder) = self.folder() {
+            let children = folder.children.as_deref().unwrap_or_default();
+            let indices: Vec<_> = children
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| (!e.is_dir).then_some(i))
+                .collect();
+            let cursor = indices
+                .iter()
+                .position(|&i| Some(&children[i].path) == focus.as_ref())
+                .unwrap_or(0);
+            self.state = AppState::Files {
+                folder: folder.path.clone(),
+                indices,
+                cursor,
+            };
+        }
+    }
+
     pub fn update(&mut self, msg: Message) -> Command {
+        if self.inspecting {
+            match msg {
+                Message::GoUp | Message::Inspect => {
+                    self.inspecting = false;
+                    return Command::None;
+                }
+                Message::Quit | Message::ToggleSize => {}
+                _ => return Command::None,
+            }
+        }
         match msg {
             Message::ScanComplete(tree) => {
                 self.current_dir.clone_from(&tree.path);
@@ -127,24 +175,7 @@ impl App {
                             }
                             return Command::None;
                         }
-                        let folder = self
-                            .get_selected_entry()
-                            .or_else(|| self.get_current_tree());
-                        if let Some(folder) = folder {
-                            // The scanner already sorted these children by descending size.
-                            let indices = folder
-                                .children
-                                .iter()
-                                .flatten()
-                                .enumerate()
-                                .filter_map(|(i, entry)| (!entry.is_dir).then_some(i))
-                                .collect();
-                            self.state = AppState::Files {
-                                folder: folder.path.clone(),
-                                indices,
-                                cursor: 0,
-                            };
-                        }
+                        self.open_files(None);
                     }
                     _ => {}
                 }
@@ -196,11 +227,6 @@ impl App {
             {
                 self.update(Message::ToggleFiles)
             }
-            Message::GoUp if matches!(self.state, AppState::Inspecting { .. }) => {
-                self.state = AppState::Exploring;
-                Command::None
-            }
-
             Message::GoUp => {
                 if matches!(self.state, AppState::Exploring) {
                     if let Some(parent) = self.history.pop() {
@@ -211,18 +237,28 @@ impl App {
                 Command::None
             }
 
-            Message::Inspect if !self.process_memory => {
-                if matches!(self.state, AppState::Exploring) {
-                    if let Some(selected) = self.get_selected_entry() {
-                        self.state = AppState::Inspecting {
-                            entry: selected.clone(),
-                        };
+            Message::Inspect => {
+                self.inspecting = !self.process_memory && self.focused_entry().is_some();
+                Command::None
+            }
+            Message::ToggleSize => {
+                if !self.process_memory
+                    && matches!(self.state, AppState::Files { .. } | AppState::Exploring)
+                {
+                    let focus = self.focused_entry().map(|entry| entry.path.clone());
+                    self.size_mode = match self.size_mode {
+                        SizeMode::Allocated => SizeMode::Logical,
+                        SizeMode::Logical => SizeMode::Allocated,
+                    };
+                    if let Some(tree) = &mut self.dir_tree {
+                        tree.set_mode(self.size_mode);
+                    }
+                    if matches!(self.state, AppState::Files { .. }) {
+                        self.open_files(focus);
                     }
                 }
                 Command::None
             }
-
-            Message::Inspect => Command::None,
             Message::OpenShell if !self.process_memory => match self.state {
                 AppState::Exploring => {
                     let folder = self

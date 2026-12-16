@@ -66,14 +66,19 @@ impl Cache {
         db.pragma_update(None, "foreign_keys", true)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));
-        if version(&db)? == 0 {
+        if version(&db)? < 2 {
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            if version(&tx)? == 0 {
+            let current = version(&tx)?;
+            if current == 1 {
+                // Length-only snapshots cannot reconstruct allocated blocks.
+                tx.execute_batch("DROP TABLE entries; DROP TABLE scans;")?;
+            }
+            if current < 2 {
                 tx.execute_batch(include_str!("cache.sql"))?;
             }
             tx.commit()?;
         }
-        ensure!(version(&db)? == 1, "unsupported tree cache version");
+        ensure!(version(&db)? == 2, "unsupported tree cache version");
         let mut patterns = Vec::new();
         for pattern in &config.temp_patterns {
             patterns.extend_from_slice(&(pattern.len() as u64).to_le_bytes());
@@ -132,7 +137,7 @@ impl Cache {
         };
         // Preorder IDs place an entire subtree in one contiguous range.
         let mut stmt = tx.prepare(
-            "SELECT id, last, name, directory, real, temp FROM entries
+            "SELECT id, last, name, directory, real, temp, logical, duplicate, temporary FROM entries
             WHERE scan=?1 AND id BETWEEN ?2 AND (SELECT last FROM entries WHERE scan=?1 AND id=?2)
             ORDER BY id",
         )?;
@@ -174,7 +179,7 @@ impl Cache {
         )?;
         {
             let mut stmt = tx.prepare("INSERT INTO entries
-                (scan,id,parent,name,last,directory,real,temp,files,limited) VALUES(?,?,?,?,?,?,?,?,?,?)")?;
+                (scan,id,parent,name,last,directory,real,temp,files,limited,logical,duplicate,temporary) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")?;
             write_node(&mut stmt, tx.last_insert_rowid(), tree, 0, 1, self.depth)?;
         }
         tx.commit()?;
@@ -199,7 +204,7 @@ fn write_node(
     let mut subtree = Subtree {
         last: id,
         files: usize::from(!node.is_dir),
-        limited: node.is_dir && depth_left == 0,
+        limited: node.usage.duplicate || (node.is_dir && depth_left == 0),
     };
     for child in node.children.iter().flatten() {
         let child = write_node(
@@ -224,7 +229,10 @@ fn write_node(
         node.real_size,
         node.temp_size,
         subtree.files,
-        subtree.limited
+        subtree.limited,
+        node.usage.logical,
+        node.usage.duplicate,
+        node.file_type == FileType::Temporary
     ])?;
     Ok(subtree)
 }
@@ -253,7 +261,14 @@ fn read_node(rows: &mut Rows, parent: &Path, root: bool, id: i64) -> Result<(Dir
         .real_size
         .checked_add(node.temp_size)
         .ok_or_else(|| anyhow::anyhow!("invalid cached size"))?;
-    node.file_type = FileType::from_sizes(node.real_size, node.temp_size);
+    node.usage.logical = row.get(6)?;
+    node.usage.allocated = node.total_size;
+    node.usage.duplicate = row.get(7)?;
+    node.file_type = if row.get::<_, bool>(8)? {
+        FileType::Temporary
+    } else {
+        FileType::from_sizes(node.real_size, node.temp_size)
+    };
     let mut cursor = id;
     if let Some(children) = &mut node.children {
         while cursor < last {

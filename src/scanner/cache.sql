@@ -17,9 +17,12 @@ CREATE TABLE entries (
     directory INTEGER NOT NULL,
     real INTEGER NOT NULL,
     temp INTEGER NOT NULL,
+    logical INTEGER NOT NULL,
+    duplicate INTEGER NOT NULL,
+    temporary INTEGER NOT NULL,
     files INTEGER NOT NULL,
     limited INTEGER NOT NULL,
     PRIMARY KEY(scan, id)
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX entry_by_name ON entries(scan, parent, name);
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

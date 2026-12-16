@@ -155,6 +155,11 @@ fn fitting_file_list(
             || compact_size(file.total_size),
             |unit| unit.format(file.total_size),
         );
+        let size = if file.usage.sparse() {
+            format!("[SPARSE] {size}")
+        } else {
+            size
+        };
         let gap = usize::from(area.width).saturating_sub(2 + name.width() + size.len());
         if gap < 2 || name.contains(char::is_control) {
             return None;
@@ -192,6 +197,11 @@ pub fn render_files(
     for (row, &index) in indices.iter().enumerate().skip(start).take(height) {
         let entry = &children[index];
         let size = compact_size(entry.total_size);
+        let size = if entry.usage.sparse() {
+            format!("[SPARSE] {size}")
+        } else {
+            size
+        };
         let width = usize::from(inner.width);
         let name_width = width.saturating_sub(size.len() + 2);
         let label = if name_width > 0 {

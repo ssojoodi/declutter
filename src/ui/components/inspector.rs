@@ -1,6 +1,6 @@
-use crate::ui::format::format_size;
-use crate::app::{App, AppState};
+use crate::app::App;
 use crate::models::{DirEntry, FileType};
+use crate::ui::format::format_size;
 use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
@@ -10,7 +10,7 @@ use ratatui::{
 };
 
 pub fn render(f: &mut Frame, app: &App) {
-    if let AppState::Inspecting { entry } = &app.state {
+    if let Some(entry) = app.focused_entry() {
         let screen = f.area();
         let width = ((u32::from(screen.width) * 70 / 100) as u16)
             .max(32)
@@ -25,7 +25,7 @@ pub fn render(f: &mut Frame, app: &App) {
             height,
         );
         let block = Block::default()
-            .title("Inspector")
+            .title(format!("Inspector | {:?}", app.size_mode))
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Color::Cyan))
             .style(Style::default().bg(Color::Black));
@@ -40,6 +40,9 @@ pub fn render(f: &mut Frame, app: &App) {
             ..inner
         };
         f.render_widget(Paragraph::new(lines), body);
+        if !entry.is_dir {
+            return;
+        }
         let footer = Rect::new(inner.x, body.bottom(), inner.width, 1);
         let label = "Largest item: ";
         let value = match entry
@@ -81,13 +84,38 @@ fn heading(title: &'static str, color: Color) -> Line<'static> {
 
 fn inspector_lines(entry: &DirEntry) -> Vec<Line<'static>> {
     let mut lines = vec![
-        heading("📁 Directory Information", Color::Cyan),
-        field("Name: ", entry.name()),
-        field("Path: ", entry.path.display().to_string()),
-        Line::from(""),
-        heading("Size Information", Color::Green),
-        field("Total Size: ", format_size(entry.total_size)),
+        field(
+            if entry.is_dir {
+                "Directory: "
+            } else {
+                "File: "
+            },
+            entry.name(),
+        ),
+        field("Allocated: ", format_size(entry.usage.allocated)),
+        field("Logical: ", format_size(entry.usage.logical)),
     ];
+    if !entry.is_dir {
+        if entry.usage.logical > 0 {
+            lines.push(field(
+                "Allocation ratio: ",
+                format!(
+                    "{:.1}%",
+                    percentage(entry.usage.allocated, entry.usage.logical)
+                ),
+            ));
+        }
+        if entry.usage.sparse() {
+            lines.push(heading("[SPARSE]", Color::Cyan));
+        }
+        if entry.usage.duplicate {
+            lines.push(Line::from("Hard link counted elsewhere"));
+        }
+    }
+    lines.push(field("Path: ", entry.path.display().to_string()));
+    if !entry.is_dir {
+        return lines;
+    }
     for (label, size) in [
         ("Real Files: ", entry.real_size),
         ("Temporary Files: ", entry.temp_size),
@@ -136,8 +164,6 @@ fn inspector_lines(entry: &DirEntry) -> Vec<Line<'static>> {
     }
     lines
 }
-
-
 
 fn percentage(part: u64, total: u64) -> f64 {
     if total == 0 {

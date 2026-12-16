@@ -18,12 +18,12 @@ fn test_scanner_basic() {
 
     // Verify temp files were detected
     if let Some(children) = &result.children {
-        let has_node_modules = children.iter().any(|c| {
-            c.path.file_name().and_then(|n| n.to_str()) == Some("node_modules")
-        });
-        let has_target = children.iter().any(|c| {
-            c.path.file_name().and_then(|n| n.to_str()) == Some("target")
-        });
+        let has_node_modules = children
+            .iter()
+            .any(|c| c.path.file_name().and_then(|n| n.to_str()) == Some("node_modules"));
+        let has_target = children
+            .iter()
+            .any(|c| c.path.file_name().and_then(|n| n.to_str()) == Some("target"));
 
         assert!(has_node_modules, "node_modules should be detected");
         assert!(has_target, "target should be detected");
@@ -65,6 +65,7 @@ fn test_treemap_algorithm() {
     // Create test entries
     let entries = vec![
         DirEntry {
+            usage: Default::default(),
             process: None,
             path: PathBuf::from("large"),
             total_size: 750,
@@ -75,6 +76,7 @@ fn test_treemap_algorithm() {
             is_dir: false,
         },
         DirEntry {
+            usage: Default::default(),
             process: None,
             path: PathBuf::from("medium"),
             total_size: 250,
@@ -92,13 +94,17 @@ fn test_treemap_algorithm() {
     assert_eq!(nodes.len(), 2, "Should create 2 nodes");
 
     // Verify proportionality (roughly)
-    let total_area: u32 = nodes.iter()
+    let total_area: u32 = nodes
+        .iter()
         .map(|n| n.rect.width as u32 * n.rect.height as u32)
         .sum();
 
     // Total area should be close to available area
-    assert!(total_area >= 9000 && total_area <= 10100,
-        "Total area should be close to 10000, got {}", total_area);
+    assert!(
+        total_area >= 9000 && total_area <= 10100,
+        "Total area should be close to 10000, got {}",
+        total_area
+    );
 }
 
 #[test]

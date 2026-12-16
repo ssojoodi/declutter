@@ -7,12 +7,20 @@ pub struct TreemapNode {
     pub rect: Rect,
 }
 
-/// Split contiguous, size-sorted groups near half their combined log weight.
-pub(crate) fn tiles(entries: impl Iterator<Item = (usize, u64)>, area: Rect) -> Vec<(usize, Rect)> {
+/// Split contiguous, size-sorted groups near half their combined weight.
+pub(crate) fn tiles(
+    entries: impl Iterator<Item = (usize, u64)>,
+    area: Rect,
+    logarithmic: bool,
+) -> Vec<(usize, Rect)> {
     let mut total = 0.0;
     let items: Vec<_> = entries
         .map(|(index, size)| {
-            total += 1.0 + 10.0 * (size as f64 + 1.0).log10();
+            total += if logarithmic {
+                1.0 + 10.0 * (size as f64 + 1.0).log10()
+            } else {
+                size.max(1) as f64
+            };
             (index, total)
         })
         .collect();
@@ -59,6 +67,7 @@ pub fn squarify(entries: &[DirEntry], area: Rect) -> Vec<TreemapNode> {
     tiles(
         entries.iter().enumerate().map(|(i, e)| (i, e.total_size)),
         area,
+        false,
     )
     .into_iter()
     .map(|(i, rect)| TreemapNode {

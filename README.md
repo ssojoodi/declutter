@@ -49,10 +49,31 @@ In both `--mem` and `--power`, press **R** from the treemap or process list to t
 - **f**: Show the selected folder’s direct files, largest first. Use **↑/↓** to scroll and **f**, **Esc**, or **Backspace** to return. In a folder with no subfolders, **f** lists the current folder’s files.
 - **Space** / **Enter**: Open selected directory
 - **Backspace** / **Esc**: Go up one directory, stopping at the starting folder
-- **i**: Open inspector view for selected directory
+- **s** switches between allocated and logical size in disk mode.
+- **i** inspects the selected directory or the highlighted file in the **f** list.
 - **Esc**: Close inspector view
 - **c**: Exit Declutter and open an interactive shell in the selected folder (or the current folder if no subfolder is selected). Exit that shell to return to the original shell.
 - **q**: Quit application
+
+## Understanding disk sizes
+
+**Allocated** is the default. A sparse disk image with a logical length of 926 GB
+and 16 GB of allocated blocks contributes 16 GB to its folder. Press **s** to see
+**Logical** sizes instead. The treemap, file order and temporary-file totals
+update from memory. Very small folders get a minimum tile when space permits.
+
+The parallel scanner reads file length and allocated blocks from the same metadata
+without reading file contents. On Linux and macOS each reported block represents
+512 bytes. The size helper falls back to length on non-Unix platforms. The scanner
+sums file sizes into parent folders and caches both totals. Older length-only
+snapshots are rebuilt on the next scan. Hard links show their full size individually.
+Allocated totals count each device and inode pair once, under the first path visited.
+Logical totals count every path. Folder metadata itself is excluded.
+
+**[SPARSE]** means allocation is at least 10% and 4 KiB below logical length.
+This is a hint, not a deletion recommendation. Compression can produce the same
+pattern. APFS clones, snapshots, shared extents and hard links mean deleting a file
+may free less than its allocated size.
 
 ## Configuration
 

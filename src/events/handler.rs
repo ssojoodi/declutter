@@ -1,6 +1,6 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::Message;
 use crate::models::selection::Direction;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub fn handle_key_event(key: KeyEvent) -> Option<Message> {
     match key.code {
@@ -17,7 +17,7 @@ pub fn handle_key_event(key: KeyEvent) -> Option<Message> {
         KeyCode::Enter | KeyCode::Char(' ') => Some(Message::EnterDirectory),
         KeyCode::Backspace | KeyCode::Esc => Some(Message::GoUp),
 
-
+        KeyCode::Char('s' | 'S') => Some(Message::ToggleSize),
         KeyCode::Char('r' | 'R') => Some(Message::Refresh),
         KeyCode::Char('f') | KeyCode::Char('F') => Some(Message::ToggleFiles),
         KeyCode::Char('i') | KeyCode::Char('I') => Some(Message::Inspect),

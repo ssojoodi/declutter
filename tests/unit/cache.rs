@@ -93,14 +93,17 @@ fn limited_ancestor_and_changed_patterns_require_live_scans() {
         0
     );
     let full = scanner.scan_using_cache(&sub, &cache, |_| {}).unwrap();
-    assert_eq!(full.real_size, 3);
+    assert_eq!(
+        full.real_size,
+        crate::scanner::size_calculator::calculate_file_size(&sub.join("deep/data"))
+    );
     config.temp_patterns.push("deep".into());
     assert_eq!(
         Scanner::new(config)
             .scan_using_cache(&sub, &cache, |_| {})
             .unwrap()
             .temp_size,
-        3
+        crate::scanner::size_calculator::calculate_file_size(&sub.join("deep/data"))
     );
 }
 
@@ -140,7 +143,7 @@ fn unreadable_cache_falls_back_to_live_tree() {
             .scan_using_cache(&root, &cache, |_| {})
             .unwrap()
             .total_size,
-        3
+        crate::scanner::size_calculator::calculate_file_size(&root.join("file"))
     );
 }
 
@@ -164,6 +167,77 @@ fn symlinked_cache_directory_is_excluded_and_scanned_live_when_selected() {
     fs::write(root.join("visible"), b"abc").unwrap();
     let parent = scanner.scan_using_cache(&root, &alias, |_| {}).unwrap();
     assert_eq!(parent.children.unwrap().len(), 1);
-    assert_eq!(parent.total_size, 3);
+    assert_eq!(
+        parent.total_size,
+        crate::scanner::size_calculator::calculate_file_size(&root.join("visible"))
+    );
     assert!(directory.join("trees.sqlite3").is_file());
+}
+
+#[test]
+fn mixed_tree_preserves_both_sizes_and_counts_linked_blocks_once() {
+    use crate::models::dir_entry::SizeMode;
+    use std::os::unix::fs::MetadataExt;
+    let f = Fixture::new();
+    let root = f.0.join("root");
+    let cache = f.0.join("cache");
+    let nested = root.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    let normal = root.join("normal.bin");
+    let sparse = root.join("image.tmp");
+    let length = 10_u64 << 30;
+    fs::write(&normal, vec![42; 65536]).unwrap();
+    fs::hard_link(&normal, nested.join("alias")).unwrap();
+    fs::File::create(&sparse).unwrap().set_len(length).unwrap();
+    let blocks = |p: &Path| fs::metadata(p).unwrap().blocks() * 512;
+    let allocated = blocks(&normal) + blocks(&sparse);
+    let scanner = Scanner::new(Config::default());
+    let mut tree = scanner.scan_using_cache(&root, &cache, |_| {}).unwrap();
+    assert_eq!(tree.total_size, allocated);
+    assert_eq!(tree.usage.logical, length + 2 * 65536);
+    assert_eq!(tree.temp_size, blocks(&sparse));
+    let children = tree.children.as_ref().unwrap();
+    let image = children.iter().find(|e| e.path == sparse).unwrap();
+    assert!(image.usage.sparse());
+    assert!(image.total_size < length);
+    assert!(!children
+        .iter()
+        .find(|e| e.path == normal)
+        .unwrap()
+        .usage
+        .sparse());
+    assert_eq!(
+        tree,
+        scanner
+            .scan_using_cache(&root, &cache, |_| panic!("cache miss"))
+            .unwrap()
+    );
+    let subtree = scanner.scan_using_cache(&nested, &cache, |_| {}).unwrap();
+    assert_eq!(subtree.total_size, blocks(&normal));
+    fs::remove_dir_all(&root).unwrap();
+    tree.set_mode(SizeMode::Logical);
+    assert_eq!(tree.temp_size, length);
+    assert_eq!(tree.total_size, length + 2 * 65536);
+    assert_eq!(tree.children.as_ref().unwrap()[0].path, sparse);
+    tree.set_mode(SizeMode::Allocated);
+    assert_eq!(tree.total_size, allocated);
+}
+
+#[test]
+fn length_only_cache_is_rebuilt() {
+    let f = Fixture::new();
+    let db = Connection::open(f.0.join("trees.sqlite3")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE scans(id INTEGER PRIMARY KEY);
+        CREATE TABLE entries(scan INTEGER REFERENCES scans(id));
+        INSERT INTO scans VALUES(1);
+        INSERT INTO entries VALUES(1);
+        PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    drop(db);
+    let mut cache = Cache::open(&f.0, &Config::default()).unwrap();
+    let tree = DirEntry::new(f.0.join("root"), true);
+    cache.store(&tree, 100).unwrap();
+    assert_eq!(cache.load(&tree.path, 101).unwrap(), Some(tree));
 }

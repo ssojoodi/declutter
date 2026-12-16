@@ -25,7 +25,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
             )
         }
     } else {
-        app.current_dir.display().to_string()
+        format!("{:?} | {}", app.size_mode, app.current_dir.display())
     };
     let text = Span::styled(
         crate::ui::fit_label(&path_str, area.width.into()),

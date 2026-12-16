@@ -42,6 +42,9 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
             );
         }
         components::status_bar::render(f, chunks[2], app);
+        if app.inspecting {
+            components::inspector::render(f, app);
+        }
         return;
     }
     app.tiles = app
@@ -55,6 +58,7 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
                     .filter(|(_, e)| e.is_dir || app.process_memory)
                     .map(|(i, e)| (i, e.total_size)),
                 chunks[1],
+                app.process_memory,
             )
         })
         .unwrap_or_default();
@@ -78,7 +82,7 @@ pub fn render_ui(f: &mut Frame, app: &mut App) {
     components::status_bar::render(f, chunks[2], app);
 
     // Render overlays
-    if let crate::app::AppState::Inspecting { .. } = &app.state {
+    if app.inspecting {
         components::inspector::render(f, app);
     }
 }
