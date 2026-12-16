@@ -1,18 +1,8 @@
 use super::*;
-use crate::models::FileType;
 use std::path::PathBuf;
 
 fn create_test_entry(name: &str, size: u64) -> DirEntry {
-    DirEntry {
-        process: None,
-        path: PathBuf::from(name),
-        total_size: size,
-        temp_size: 0,
-        real_size: size,
-        file_type: FileType::Real,
-        children: None,
-        is_dir: false,
-    }
+    DirEntry::new(PathBuf::from(name), false).with_size(size, false)
 }
 
 #[test]

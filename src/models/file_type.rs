@@ -23,7 +23,7 @@ impl FileType {
 
     /// Get the ratio of temporary files (0.0 to 1.0)
     pub fn temp_ratio(real_size: u64, temp_size: u64) -> f64 {
-        let total = real_size + temp_size;
+        let total = real_size.saturating_add(temp_size);
         if total == 0 {
             0.0
         } else {

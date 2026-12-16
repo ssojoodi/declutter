@@ -79,3 +79,64 @@ fn memory_process_list_is_scoped_to_selected_family() {
     }
     assert!(!text.contains("unrelated"));
 }
+
+#[test]
+fn switching_size_reorders_files_and_tiles_without_losing_focus() {
+    use crate::app::AppState;
+    let mut app = App::new(Default::default(), "/virtual".into());
+    let mut root = DirEntry::new(app.current_dir.clone(), true);
+    let mut vm = DirEntry::new(root.path.join("vm"), true);
+    let mut image = DirEntry::new(vm.path.join("disk.raw"), false).with_size(0, false);
+    image.usage.logical = 10 << 30;
+    vm.add_child(image);
+    vm.add_child(DirEntry::new(vm.path.join("data"), false).with_size(1 << 20, false));
+    vm.finalize();
+    let path = vm.path.clone();
+    root.add_child(vm);
+    let mut media = DirEntry::new(root.path.join("media"), true);
+    media.add_child(DirEntry::new(media.path.join("movie"), false).with_size(4 << 20, false));
+    root.add_child(media);
+    root.finalize();
+    app.update(Message::ScanComplete(root));
+    app.selection.select(path.clone(), 1);
+    let mut terminal = Terminal::new(TestBackend::new(40, 20)).unwrap();
+    let mut render = |app: &mut App| {
+        terminal.draw(|frame| render_ui(frame, app)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    assert!(render(&mut app).contains("Allocated"));
+    assert!(app.tiles[0].1.area() > app.tiles[1].1.area());
+    app.update(Message::ToggleFiles);
+    assert!(render(&mut app).contains("[SPARSE]"));
+    assert_eq!(app.focused_entry().unwrap().name(), "data");
+    app.update(Message::ToggleSize);
+    assert!(matches!(app.state, AppState::Files { cursor: 1, .. }));
+    assert_eq!(app.focused_entry().unwrap().name(), "data");
+    app.update(Message::Navigate(crate::models::selection::Direction::Up));
+    app.update(Message::Inspect);
+    let text = render(&mut app);
+    for label in [
+        "Allocated:",
+        "Logical:",
+        "Allocation ratio: 0.0%",
+        "[SPARSE]",
+    ] {
+        assert!(text.contains(label), "{text}");
+    }
+    app.update(Message::GoUp);
+    app.update(Message::ToggleFiles);
+    assert!(render(&mut app).contains("Logical"));
+    assert_eq!(app.get_selected_entry().unwrap().path, path);
+    assert_eq!(app.tiles[0].0, 0);
+    assert_eq!(
+        app.get_current_tree().unwrap().children.as_ref().unwrap()[0].path,
+        path
+    );
+    assert!(app.tiles[0].1.area() > app.tiles[1].1.area());
+}

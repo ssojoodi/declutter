@@ -9,6 +9,9 @@ use ratatui::{
 };
 
 fn hints(app: &App) -> &[&str] {
+    if app.inspecting {
+        return &["S size", "Esc close", "Q quit"];
+    }
     match app.state {
         AppState::Exploring if app.process_memory => &[
             "↑↓←→ move",
@@ -19,14 +22,21 @@ fn hints(app: &App) -> &[&str] {
             "Q quit",
         ],
         AppState::Processes { .. } => &["↑↓ select", "F/Esc close", "R refresh", "Q quit"],
-        AppState::Inspecting { .. } => &["Esc close", "Q quit"],
-        AppState::Files { .. } => &["↑↓ select file", "F/Esc close", "Backspace back", "Q quit"],
+        AppState::Files { .. } => &[
+            "↑↓ select",
+            "S size",
+            "I inspect",
+            "F/Esc close",
+            "Backspace back",
+            "Q quit",
+        ],
         AppState::Exploring => &[
             "↑↓←→ move",
             "Space open",
             "Esc/Backspace up",
             "Q quit",
             "F files",
+            "S size",
             "c open shell",
             "I inspect",
         ],
@@ -58,7 +68,6 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
     let status = match &app.state {
         AppState::Loading { .. } => "Scanning directory…".to_owned(),
         AppState::Error(msg) => msg.clone(),
-        AppState::Inspecting { .. } => "Inspector".to_owned(),
         AppState::Processes { rows, cursor } => {
             format!(
                 "Process {} of {} · {}s averages",

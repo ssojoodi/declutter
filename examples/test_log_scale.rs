@@ -1,17 +1,17 @@
 use declutter::algorithms::squarify;
-use declutter::models::{DirEntry, FileType};
+use declutter::models::DirEntry;
 use ratatui::layout::Rect;
 use std::path::PathBuf;
 
 fn main() {
-    println!("Testing logarithmic scale in treemap\n");
+    println!("Testing proportional disk sizes in treemap\n");
 
     // Create test entries with vastly different sizes
     let entries = vec![
-        create_entry("tiny.txt", 10),           // 10 bytes
-        create_entry("small.txt", 1_000),       // 1 KB
-        create_entry("medium.txt", 100_000),    // 100 KB
-        create_entry("large.txt", 10_000_000),  // 10 MB
+        create_entry("tiny.txt", 10),            // 10 bytes
+        create_entry("small.txt", 1_000),        // 1 KB
+        create_entry("medium.txt", 100_000),     // 100 KB
+        create_entry("large.txt", 10_000_000),   // 10 MB
         create_entry("huge.txt", 1_000_000_000), // 1 GB
     ];
 
@@ -21,11 +21,10 @@ fn main() {
     }
     println!();
 
-    // Layout with treemap (now using log scale internally)
     let area = Rect::new(0, 0, 100, 50);
     let nodes = squarify(&entries, area);
 
-    println!("Block sizes in grid (with logarithmic scaling):");
+    println!("Block sizes in grid:");
     for node in &nodes {
         let block_area = node.rect.width as u32 * node.rect.height as u32;
         let percentage = (block_area as f64 / (100.0 * 50.0)) * 100.0;
@@ -38,24 +37,10 @@ fn main() {
             percentage
         );
     }
-
-    println!();
-    println!("Without log scale, the 1 GB file would take 99.99% of the grid.");
-    println!("With log scale, even the 10 byte file gets ~8% of the grid!");
-    println!("\n✓ Small folders are now visible alongside large ones!");
 }
 
 fn create_entry(name: &str, size: u64) -> DirEntry {
-    DirEntry {
-        process: None,
-        path: PathBuf::from(name),
-        total_size: size,
-        temp_size: 0,
-        real_size: size,
-        file_type: FileType::Real,
-        children: None,
-        is_dir: false,
-    }
+    DirEntry::new(PathBuf::from(name), false).with_size(size, false)
 }
 
 fn format_size(bytes: u64) -> String {
