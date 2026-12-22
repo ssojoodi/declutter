@@ -23,7 +23,7 @@ a:focus-visible { outline: 3px solid #236ada; outline-offset: 4px; }
 .bar a { text-decoration: none; }
 .bar a:hover { text-decoration: underline; }
 .brand { font-size: 1.2rem; font-weight: 750; letter-spacing: -.04em; }
-nav { display: flex; gap: 1.5rem; color: var(--muted); }
+nav { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; color: var(--muted); }
 .skip { position: absolute; top: .75rem; left: .75rem; padding: .75rem; background: white; }
 .skip:not(:focus) { clip-path: inset(50%); }
 .hero { padding-block: clamp(3.5rem, 9vw, 7rem) 4rem; }
@@ -60,3 +60,10 @@ pre { min-width: 0; overflow: auto; margin: 0; padding: 1.15rem; background: #10
   .wrap { width: calc(100% - 2rem); }
   .features, .install { grid-template-columns: 1fr; }
 }
+nav [aria-current], .features code, .notes code { color: var(--blue); }
+.features p, .notes p + p { margin-top: .8rem; }
+.notes { max-width: 44rem; padding-top: clamp(2rem, 6vw, 5rem); }
+.notes h1 { max-width: none; font-size: clamp(2.6rem, 6vw, 4rem); margin-bottom: 2rem; }
+.notes .section { padding-block: 2rem 0; }
+.notes h2 { margin-top: .5rem; font-size: clamp(1.6rem, 4vw, 2.25rem); }
+.notes h3, .notes .actions { margin-top: 2rem; }

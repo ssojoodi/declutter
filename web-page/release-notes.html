@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="What’s new in Declutter, including allocated disk sizes and Linux process memory and power views.">
+  <title>Release notes — Declutter</title>
+  <link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap bar">
+    <a class="brand" href="index.html">Declutter</a>
+    <nav aria-label="Main">
+      <a href="https://sojoodi.com/apps/">All apps</a>
+      <a href="release-notes.html" aria-current="page">Release notes</a>
+      <a href="index.html#install">Install</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap notes">
+    <h1>Release notes</h1>
+    <section class="section" aria-labelledby="dec-2026">
+      <p class="eyebrow"><time datetime="2026-12-16">December 16, 2026</time></p>
+      <h2 id="dec-2026">A closer look at disk, memory and power</h2>
+      <h3>Disk sizes on macOS and Linux</h3>
+      <p>Declutter now sizes folders by the blocks their files occupy. A 100 GB sparse disk image with 8 GB allocated adds 8 GB to the folder. Hard links count once toward allocated totals.</p>
+      <p>Press <kbd>S</kbd> to switch to logical file lengths without rescanning. Press <kbd>I</kbd> on a folder or a file in the <kbd>F</kbd> list to compare both sizes. Shared blocks and snapshots can affect how much space deletion frees.</p>
+      <h3>Process families on Linux</h3>
+      <p><code>declutter --mem</code> shows average resident memory. Press <kbd>F</kbd> to see the selected family’s process tree, IDs, memory and swap usage.</p>
+      <p><code>declutter --power</code> estimates watts from CPU package energy and process CPU time. If energy counters are unavailable, the view shows CPU share instead.</p>
+      <p>Both views sample for five seconds at startup. Press <kbd>Enter</kbd> to explore a family or <kbd>R</kbd> to take a fresh three-second sample.</p>
+      <div class="actions">
+        <a class="button primary" href="index.html#install">Install Declutter</a>
+        <a class="button" href="https://github.com/ssojoodi/declutter/compare/2cb90e3...a0c8808">View changes on GitHub</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap bar footer">
+    <span>Made by Sahand Sojoodi · MIT license</span>
+    <a href="https://sojoodi.com/">sojoodi.com</a>
+  </footer>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-KLFFZDT458"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag("js", new Date());
+    gtag("config", "G-KLFFZDT458");
+  </script>
+</body>
+</html>
