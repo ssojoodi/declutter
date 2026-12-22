@@ -16,23 +16,36 @@ A terminal UI tool that visualizes disk space usage in the style of classic defr
 - **Inspector View**: Detailed statistics for any directory
 - **Fast Scanning**: Uses parallel directory traversal with jwalk
 
-## Build and install from source
+## Build targets
+
+Run `make help` from the repository root to list commands. Plain `make` builds the CLI.
+
+| Task | Terminal CLI (macOS and Linux) | [Native macOS app](macos/README.md) (Apple Silicon) |
+| --- | --- | --- |
+| Build | `make cli-build` | `make macos-build` |
+| Test | `make cli-test` | `make macos-test` |
+| Install or launch | `make cli-install` installs the CLI | `make macos-run` launches the app |
+| Distribute | `make cli-package` creates a tarball in `dist/` | `make macos-release` signs and notarizes `web-page/Declutter.dmg` |
+
+The original commands still work. `build`, `install`, `test` and `package` target the CLI. `release` and `check-release` target the macOS app.
+
+## Build and install the CLI from source
 
 On macOS or Linux, run these commands from the project directory with Rust, Cargo, a native linker, and Make installed.
 
 ```sh
-make test
-make install
+make cli-test
+make cli-install
 ~/.local/bin/declutter /path/to/folder
 ```
 
-The default install location is `~/.local/bin`. Add that directory to your `PATH` to run `declutter` from anywhere. Use `make install PREFIX=/your/prefix` to choose another location. To build without installing, use `cargo build --release --locked` and run `./target/release/declutter`.
+The default install location is `~/.local/bin`. Add that directory to your `PATH` to run `declutter` from anywhere. Use `make cli-install PREFIX=/your/prefix` to choose another location. To build without installing, use `cargo build --release --locked` and run `./target/release/declutter`.
 
-## Package a release
+## Package the CLI
 
-Run `make package` on each platform you distribute. It creates a versioned archive in `dist/` with the Rust target in its name. Apple Silicon macOS, Intel macOS, and Intel Linux correspond to `aarch64-apple-darwin`, `x86_64-apple-darwin`, and `x86_64-unknown-linux-gnu` respectively. For GNU/Linux releases, build on the oldest glibc baseline you intend to support.
+Run `make cli-package` on each platform you distribute. It creates a versioned archive in `dist/` with the Rust target in its name. Apple Silicon macOS, Intel macOS, and Intel Linux correspond to `aarch64-apple-darwin`, `x86_64-apple-darwin`, and `x86_64-unknown-linux-gnu` respectively. For GNU/Linux releases, build on the oldest glibc baseline you intend to support.
 
-On the receiving machine, extract the matching archive and run these commands inside its directory. The package includes the compiled executable and installer.
+On the receiving machine, extract the matching archive and run these commands inside its directory. The archive contains the compiled executable, `install.sh`, README and license.
 
 ```sh
 ./install.sh

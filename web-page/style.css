@@ -58,7 +58,6 @@ pre { min-width: 0; overflow: auto; margin: 0; padding: 1.15rem; background: #10
 .footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 @media (max-width: 700px) {
   .wrap { width: calc(100% - 2rem); }
-  .features, .install { grid-template-columns: 1fr; }
 }
 nav [aria-current], .features code, .notes code { color: var(--blue); }
 .features p, .notes p + p { margin-top: .8rem; }
@@ -67,3 +66,17 @@ nav [aria-current], .features code, .notes code { color: var(--blue); }
 .notes .section { padding-block: 2rem 0; }
 .notes h2 { margin-top: .5rem; font-size: clamp(1.6rem, 4vw, 2.25rem); }
 .notes h3, .notes .actions { margin-top: 2rem; }
+
+.brand { display: inline-flex; align-items: center; gap: .45rem; }
+.hero { display: grid; grid-template-columns: 3fr 2fr; align-items: center; gap: 2rem; }
+.hero h1 { max-width: 14ch; font-size: clamp(2.75rem, 6.4vw, 5.25rem); text-wrap: balance; }
+.hero .actions { margin-bottom: .75rem; }
+.requirements { font-size: .9rem; }
+.app-icon { width: 100%; height: auto; }
+.setup { max-width: 68ch; margin-top: 1rem; }
+.setup a, .install a, .requirements a { color: var(--blue); }
+@media (max-width: 800px) {
+  .hero, .features, .install { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding-block: 2rem 3rem; gap: 1rem; }
+  .app-icon { grid-row: 1; width: 7rem; margin-left: -.7rem; }
+}

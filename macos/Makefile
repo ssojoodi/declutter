@@ -16,11 +16,15 @@ app: native $(ICON)
 	mkdir -p "$(BIN)" "$(APP)/Contents/Resources"
 	cp "$(ICON)" "$(APP)/Contents/Resources/"
 	cp Info.plist "$(APP)/Contents/"
-	xcrun swiftc -target $(MAC) -O $(FLAGS) App/*.swift $(NATIVE) -o "$(BIN)/Declutter"
+	xcrun swiftc -target $(MAC) -O $(SWIFT_EXTRA_FLAGS) $(FLAGS) App/*.swift $(NATIVE) -o "$(BIN)/Declutter"
 	codesign --force --sign - "$(APP)"
 	codesign --verify "$(APP)"
 
-$(ICON): ../web-page/favicon.png Makefile
+build/Icon.png: Icon.swift
+	mkdir -p build
+	xcrun swift -module-cache-path build/ModuleCache "$<" "$@"
+
+$(ICON): build/Icon.png Makefile
 	mkdir -p build/Declutter.iconset
 	@set -e; for size in 16 32 128 256 512; do \
 		base="build/Declutter.iconset/icon_$${size}x$${size}"; \

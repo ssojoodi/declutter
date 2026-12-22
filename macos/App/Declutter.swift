@@ -21,7 +21,6 @@ private struct Explorer: View {
     @State private var busy = false
     @State private var error: String?
     @State private var panelState = InspectorState()
-    @State private var pendingReveal: URL?
     @State private var hovered: Int?
     @State private var hintID: Int?
 
@@ -124,15 +123,6 @@ private struct Explorer: View {
         .onChange(of: path) { _, _ in
             panelState.clearSelection()
             clearHover()
-        }
-        .alert("Show file in Finder?", isPresented: Binding(
-            get: { pendingReveal != nil },
-            set: { if !$0 { pendingReveal = nil } }
-        ), presenting: pendingReveal) { url in
-            Button("Cancel", role: .cancel) {}
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        } message: { url in
-            Text("Finder will select “\(url.lastPathComponent)” without opening it.")
         }
     }
 
@@ -316,11 +306,12 @@ private struct Explorer: View {
                 Divider()
                 Button {
                     guard let folder else { return }
-                    pendingReveal = (path.dropFirst() + [id]).reduce(folder) {
+                    let url = (path.dropFirst() + [id]).reduce(folder) {
                         $0.appendingPathComponent(report.items[$1].name)
                     }
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
                 } label: {
-                    Label("Show in Finder…", systemImage: "arrow.up.forward.square")
+                    Label("Show in Finder", systemImage: "arrow.up.forward.square")
                 }
             }
         }
