@@ -117,13 +117,51 @@ private struct Explorer: View {
         }
     }
 
+    private func breadcrumbs(_ report: Report) -> some View {
+        let ancestors = path.indices.dropLast()
+        let name = report.items[current].name
+        func link(_ depth: Int) -> some View {
+            let title = report.items[path[depth]].name
+            return Button(title) { path = Array(path.prefix(depth + 1)) }
+                .help("Go to \(title)")
+        }
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                ForEach(ancestors, id: \.self) { depth in
+                    link(depth).buttonStyle(.link)
+                    Image(systemName: "chevron.right")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                Text(name).font(.headline)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+
+            HStack(spacing: 8) {
+                if !ancestors.isEmpty {
+                    Menu {
+                        ForEach(ancestors, id: \.self) { depth in
+                            link(depth)
+                        }
+                    } label: {
+                        Label("Go to ancestor", systemImage: "ellipsis.circle")
+                            .labelStyle(.iconOnly)
+                    }
+                    .fixedSize()
+                }
+                Text(name).font(.headline).truncationMode(.middle).help(name)
+            }
+        }
+        .lineLimit(1)
+    }
+
     private func contents(_ report: Report) -> some View {
         let node = report.items[current]
         let ids = report.ranked(current, logical: apparent)
         let colors = Dictionary(uniqueKeysWithValues: ids.prefix(12).enumerated().map { ($1, palette[$0 % palette.count]) })
         return VStack(alignment: .leading, spacing: 14) {
-            Text(path.map { report.items[$0].name }.joined(separator: "  /  "))
-                .font(.headline).lineLimit(1).truncationMode(.head)
+            breadcrumbs(report)
             HStack(alignment: .firstTextBaseline) {
                 Text(report.unit.text(node.size(apparent))).font(.largeTitle.bold()).monospacedDigit()
                 Text(caption(report)).foregroundStyle(.secondary)
