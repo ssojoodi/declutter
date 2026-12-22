@@ -6,11 +6,11 @@ From the repository root, run `make -C macos run`. To build without launching, r
 
 ## Explore
 
-- **Disk** — Choose a folder with ⌘O. Click a folder to drill down or a file to reveal it in Finder. Switch between allocated and logical sizes without rescanning. Each hard-linked file shows its own size, while allocated totals count its blocks once. Shared extents and snapshots can affect how much space deletion frees. Unreadable descendants may be skipped.
+- **Disk** — Choose a folder with ⌘O. Click a folder to drill down. Click a file to compare allocated and logical sizes in the inspector. Choose **Show in Finder** and confirm to reveal it. Hover over a tile for two seconds to see its action. Switch between allocated and logical sizes without rescanning. Each hard-linked file shows its own size, while allocated totals count its blocks once. Shared extents and snapshots can affect how much space deletion frees. Unreadable descendants may be skipped.
 - **Memory** — Click a process family to separate its children from the parent’s own usage. Average resident memory can include shared pages more than once.
 - **Power** — Compare changes in the energy counters of readable processes, divided by elapsed time. These are estimates of process power. They exclude other system loads such as the display. When no energy increase is available the **CPU share** column shows the percentage of observed CPU time. A zero reading can mean an unavailable counter.
 
-Use ⌘[ to go back. The map shows up to 12 positive items, scaled relative to one another. The list includes every item. Each view keeps its latest snapshot in memory. ⌘R starts a fresh scan or sample at the root.
+Use ⌘[ to go back. The map shows up to 12 positive items, scaled relative to one another. Toggle the right inspector with the toolbar button or ⌥⌘I. Click a file or individual process to open its details. **All items** returns to the full ranked list, including items too small for the map. Each view keeps its latest snapshot in memory. ⌘R starts a fresh scan or sample at the root.
 
 ## Implementation and checks
 

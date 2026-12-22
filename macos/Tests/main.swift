@@ -44,3 +44,25 @@ precondition(sample(.memory, seconds: 1)!.items[0].amount > 0)
 let livePower = sample(.power, seconds: 1)!
 print("Native process sampling passed", live.count, "readable processes, power unit", livePower.unit)
 #endif
+
+precondition(Item(name: "Empty", amount: 0, folder: true).action == .explore)
+precondition(disk.items[root.children[0]].action == .inspect)
+precondition(memory.items[1].action == .explore)
+precondition(memory.items[2].action == .inspect)
+precondition(share.items[2].action == .inspect)
+print("Folder, file and process actions passed")
+
+var inspector = InspectorState()
+inspector.inspect(2)
+inspector.visible.toggle()
+precondition(!inspector.visible && inspector.selection == 2)
+inspector.visible.toggle()
+precondition(inspector.visible && inspector.selection == 2)
+inspector.clearSelection()
+precondition(inspector.visible && inspector.selection == nil)
+inspector.visible = false
+inspector.clearSelection()
+precondition(!inspector.visible)
+inspector.inspect(3)
+precondition(inspector.visible && inspector.selection == 3)
+print("Inspector collapse, restore, reset and reopen passed")

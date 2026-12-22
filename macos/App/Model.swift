@@ -23,6 +23,31 @@ enum UnitKind {
     }
 }
 
+struct InspectorState {
+    var visible = true
+    private(set) var selection: Int?
+
+    mutating func inspect(_ id: Int) {
+        selection = id
+        visible = true
+    }
+
+    mutating func clearSelection() {
+        selection = nil
+    }
+}
+
+enum ItemAction {
+    case explore, inspect
+
+    var hint: String {
+        switch self {
+        case .explore: return "Click to explore inside"
+        case .inspect: return "Click to view details in the inspector"
+        }
+    }
+}
+
 struct Item {
     let name: String
     var amount: Double
@@ -30,6 +55,9 @@ struct Item {
     var detail = ""
     var children: [Int] = []
     var folder = false
+    var action: ItemAction {
+        folder || !children.isEmpty ? .explore : .inspect
+    }
     func size(_ apparent: Bool) -> Double { apparent ? logical : amount }
 }
 

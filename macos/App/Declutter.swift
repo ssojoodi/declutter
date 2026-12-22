@@ -20,6 +20,10 @@ private struct Explorer: View {
     @State private var logical = false
     @State private var busy = false
     @State private var error: String?
+    @State private var panelState = InspectorState()
+    @State private var pendingReveal: URL?
+    @State private var hovered: Int?
+    @State private var hintID: Int?
 
     private var current: Int { path.last ?? 0 }
     private var apparent: Bool { mode == .disk && logical }
@@ -32,6 +36,7 @@ private struct Explorer: View {
                     ForEach(Mode.allCases, id: \.self) { option in
                         Button {
                             guard mode != option else { return }
+                            panelState.clearSelection()
                             mode = option
                             path = [0]
                             error = nil
@@ -80,10 +85,31 @@ private struct Explorer: View {
                     }
                     Button { load() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .disabled(busy || (mode == .disk && folder == nil)).keyboardShortcut("r")
+                    Button {
+                        panelState.visible.toggle()
+                    } label: {
+                        Label(panelState.visible ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
+                    }
+                    .help(panelState.visible ? "Hide Inspector" : "Show Inspector")
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .disabled(reports[mode] == nil || busy)
                 }
             }
         }
         .disabled(busy)
+        .onChange(of: path) { _, _ in
+            panelState.clearSelection()
+            clearHover()
+        }
+        .alert("Show file in Finder?", isPresented: Binding(
+            get: { pendingReveal != nil },
+            set: { if !$0 { pendingReveal = nil } }
+        ), presenting: pendingReveal) { url in
+            Button("Cancel", role: .cancel) {}
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        } message: { url in
+            Text("Finder will select “\(url.lastPathComponent)” without opening it.")
+        }
     }
 
     private func choose() {
@@ -101,6 +127,7 @@ private struct Explorer: View {
         let selected = mode
         let url = folder
         let seconds = reports[mode] == nil ? 5 : 3
+        panelState.clearSelection()
         busy = true
         error = nil
         path = [0]
@@ -178,26 +205,98 @@ private struct Explorer: View {
                             ForEach(layout) { tile in
                                 block(tile, report, colors[tile.id] ?? .blue)
                             }
+                            if let id = hintID, id == hovered, let tile = layout.first(where: { $0.id == id }) {
+                                tooltip(tile, report, geo.size)
+                            }
                         }
-                    }.frame(minHeight: 130, maxHeight: 260)
-                }
-                Divider()
-                HStack {
-                    Text("\(ids.count) items")
+                        .task(id: hovered) {
+                            guard let id = hovered else { return }
+                            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                            if hovered == id { hintID = id }
+                        }
+                        .onDisappear { clearHover() }
+                    }.id(path).frame(minHeight: 130)
+                } else {
+                    Text("No measurable usage. Open the inspector to browse all items.")
+                        .foregroundStyle(.secondary)
                     Spacer()
-                    if mode == .disk { Text(logical ? "Allocated" : "Logical").frame(width: 100, alignment: .trailing) }
-                    Text(column(report)).frame(width: 100, alignment: .trailing)
-                    Color.clear.frame(width: 16, height: 1)
-                }.font(.caption.bold()).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(20)
+        .inspector(isPresented: $panelState.visible) {
+            inspector(report, ids: ids, colors: colors)
+                .inspectorColumnWidth(min: 240, ideal: 290, max: 420)
+        }
+    }
+
+    private func inspector(_ report: Report, ids: [Int], colors: [Int: Color]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let id = panelState.selection, ids.contains(id) {
+                Button { panelState.clearSelection() } label: {
+                    Label("All items (\(ids.count))", systemImage: "chevron.left")
+                }
+                .buttonStyle(.link).padding(16)
+                Divider()
+                ScrollView { details(id, report, colors[id] ?? .secondary) }
+                    .id(id)
+            } else {
+                HStack {
+                    Text("\(ids.count) items").font(.headline)
+                    Spacer()
+                    Text(column(report)).font(.caption).foregroundStyle(.secondary)
+                }.padding(16)
+                Divider()
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(ids, id: \.self) { id in
                             row(id, report, colors[id] ?? .secondary)
+                            Divider()
                         }
-                    }
-                }.frame(minHeight: 120).id(path)
+                    }.padding(.horizontal, 14)
+                }.id(path)
             }
-        }.padding(24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func details(_ id: Int, _ report: Report, _ color: Color) -> some View {
+        let item = report.items[id]
+        let total = report.items[current].size(apparent)
+        let size = item.size(apparent)
+        return VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: mode == .disk ? "doc.fill" : mode.symbol)
+                .font(.largeTitle).foregroundStyle(color)
+            Text(item.name).font(.title3.bold()).textSelection(.enabled)
+            if !item.detail.isEmpty {
+                Text(item.detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Divider()
+            if mode == .disk {
+                LabeledContent("Allocated", value: report.unit.text(item.amount))
+                LabeledContent("Logical", value: report.unit.text(item.logical))
+            } else {
+                LabeledContent(column(report), value: report.unit.text(size))
+            }
+            if total > 0 && size <= total {
+                let share = size / total
+                LabeledContent("Share of total", value: share.formatted(.percent.precision(.fractionLength(1))))
+                ProgressView(value: share).tint(color)
+            }
+            if mode == .disk {
+                Divider()
+                Button {
+                    guard let folder else { return }
+                    pendingReveal = (path.dropFirst() + [id]).reduce(folder) {
+                        $0.appendingPathComponent(report.items[$1].name)
+                    }
+                } label: {
+                    Label("Show in Finder…", systemImage: "arrow.up.forward.square")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
     }
 
     private func column(_ report: Report) -> String {
@@ -211,57 +310,110 @@ private struct Explorer: View {
         return report.unit == .watts ? "Estimated process power" : "CPU share · energy readings unavailable"
     }
 
+    private func clearHover() {
+        hovered = nil
+        hintID = nil
+    }
+
+    private func tooltip(_ tile: Tile, _ report: Report, _ size: CGSize) -> some View {
+        let item = report.items[tile.id]
+        let width = min(300, size.width)
+        let x = min(max(tile.frame.midX, width / 2), size.width - width / 2)
+        let y = tile.frame.midY < size.height / 2 ? size.height - 36 : 36
+        return VStack(alignment: .leading, spacing: 3) {
+            Text("\(item.name) · \(report.unit.text(item.size(apparent)))")
+                .font(.callout.bold()).lineLimit(1).truncationMode(.middle)
+            Text(item.action.hint).font(.caption)
+        }
+        .padding(10)
+        .frame(width: width, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        .position(x: x, y: y)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private func open(_ id: Int, _ report: Report) {
-        let item = report.items[id]
-        if item.folder || !item.children.isEmpty {
+        clearHover()
+        switch report.items[id].action {
+        case .explore:
             path.append(id)
-        } else if mode == .disk, let folder {
-            let url = (path.dropFirst() + [id]).reduce(folder) { $0.appendingPathComponent(report.items[$1].name) }
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .inspect:
+            panelState.inspect(id)
         }
     }
 
     private func row(_ id: Int, _ report: Report, _ color: Color) -> some View {
         let item = report.items[id]
-        let branch = item.folder || !item.children.isEmpty
+        let branch = item.action == .explore
         return Button { open(id, report) } label: {
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: mode == .disk ? (branch ? "folder.fill" : "doc.fill") : mode.symbol)
-                    .foregroundStyle(color).frame(width: 18)
-                Text(item.name).lineLimit(1).truncationMode(.middle)
-                Text(item.detail).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if mode == .disk {
-                    Text(report.unit.text(item.size(!logical))).foregroundStyle(.secondary)
-                        .frame(width: 100, alignment: .trailing)
+                    .foregroundStyle(color).frame(width: 16)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.name).lineLimit(1).truncationMode(.middle)
+                    if !item.detail.isEmpty {
+                        Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                Text(report.unit.text(item.size(apparent))).fontWeight(.medium)
-                    .frame(width: 100, alignment: .trailing)
-                Image(systemName: branch ? "chevron.right" : "arrow.up.forward.square")
-                    .opacity(branch || mode == .disk ? 1 : 0).frame(width: 16)
-            }.monospacedDigit().padding(.vertical, 7).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!branch && mode != .disk)
+                Spacer(minLength: 0)
+                Text(report.unit.text(item.size(apparent))).monospacedDigit().fixedSize()
+                Image(systemName: branch ? "chevron.right" : "info.circle")
+                    .font(.caption).foregroundStyle(.secondary).frame(width: 12)
+            }.padding(.vertical, 11).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("\(item.name) · \(item.action.hint)")
     }
 
     private func block(_ tile: Tile, _ report: Report, _ color: Color) -> some View {
         let rect = tile.frame
         let item = report.items[tile.id]
         let value = report.unit.text(item.size(apparent))
+        let action = item.action
+        let icon = mode == .disk ? (item.folder ? "folder.fill" : "doc.fill") : mode.symbol
+        let label = rect.width >= 84 && rect.height >= 36
+        let showIcon = min(rect.width, rect.height) >= 24
         return Button { open(tile.id, report) } label: {
             RoundedRectangle(cornerRadius: 8).fill(color.gradient)
-                .overlay(alignment: .bottomLeading) {
-                    if rect.width > 72 && rect.height > 35 {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.name).font(.headline)
-                            if rect.height > 54 { Text(value).font(.caption) }
-                        }.lineLimit(1).foregroundStyle(.white).shadow(radius: 3).padding(9)
+                .overlay(alignment: label ? .bottomLeading : .center) {
+                    HStack(spacing: 6) {
+                        if showIcon { Image(systemName: icon).font(.caption.bold()) }
+                        if label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.name).font(.headline)
+                                if rect.height > 54 { Text(value).font(.caption) }
+                            }.lineLimit(1)
+                            if rect.width > 132 {
+                                Spacer(minLength: 0)
+                                Image(systemName: action == .explore ? "chevron.right" : "info.circle")
+                                    .font(.caption.bold())
+                            }
+                        }
+                    }
+                    .foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 2)
+                    .padding(label ? 8 : 0)
+                }
+                .overlay {
+                    if hovered == tile.id || (panelState.visible && panelState.selection == tile.id) {
+                        RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.8), lineWidth: 2)
                     }
                 }.padding(2)
         }
         .buttonStyle(.plain)
         .frame(width: rect.width, height: rect.height).clipped()
-        .position(x: rect.midX, y: rect.midY)
-        .help("\(item.name) · \(value)")
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside {
+                hintID = nil
+                hovered = tile.id
+            } else if hovered == tile.id {
+                clearHover()
+            }
+        }
         .accessibilityLabel("\(item.name), \(value)")
+        .accessibilityHint(Text(action.hint))
+        .position(x: rect.midX, y: rect.midY)
     }
 }
