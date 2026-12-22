@@ -53,6 +53,7 @@ precondition(share.items[2].action == .inspect)
 print("Folder, file and process actions passed")
 
 var inspector = InspectorState()
+precondition(!inspector.visible && inspector.selection == nil)
 inspector.inspect(2)
 inspector.visible.toggle()
 precondition(!inspector.visible && inspector.selection == 2)

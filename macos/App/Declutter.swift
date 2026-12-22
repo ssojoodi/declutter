@@ -63,11 +63,21 @@ private struct Explorer: View {
                 } else if let report = reports[mode] {
                     contents(report)
                 } else {
-                    Image(systemName: "folder").font(.system(size: 48)).foregroundStyle(.tint)
-                    Text("Explore disk space").font(.title.bold()).padding(.top)
-                    Text("Choose a folder to see its largest files and subfolders.")
-                        .foregroundStyle(.secondary).padding(.vertical, 8)
-                    Button("Choose Folder…", action: choose).buttonStyle(.borderedProminent)
+                    VStack(spacing: 12) {
+                        Button(action: choose) {
+                            Image(systemName: "folder.badge.plus")
+                                .font(.system(size: 36, weight: .medium))
+                                .frame(width: 76, height: 76)
+                                .foregroundStyle(.tint)
+                                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 20))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Choose Folder")
+                        .help("Choose Folder (⌘O)")
+                        Text("Explore disk space").font(.title2.weight(.semibold))
+                        Text("Click the folder or press ⌘O to start a scan.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,15 +85,29 @@ private struct Explorer: View {
             .toolbar {
                 ToolbarItemGroup {
                     Button { path.removeLast() } label: { Label("Back", systemImage: "chevron.left") }
+                        .help("Back")
                         .disabled(path.count < 2 || busy).keyboardShortcut("[")
                     if mode == .disk {
-                        Button("Choose Folder…", action: choose).keyboardShortcut("o")
-                        Picker("Size", selection: $logical) {
-                            Text("Allocated").tag(false)
-                            Text("Logical").tag(true)
-                        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                        Button(action: choose) {
+                            Label("Choose Folder…", systemImage: "folder")
+                        }
+                        .labelStyle(.iconOnly)
+                        .help("Choose Folder (⌘O)")
+                        .keyboardShortcut("o")
+                        Menu {
+                            Picker("Disk size", selection: $logical) {
+                                Text("Allocated on disk").tag(false)
+                                Text("Logical size").tag(true)
+                            }.pickerStyle(.inline)
+                        } label: {
+                            Label("Disk Settings", systemImage: "slider.horizontal.3")
+                        }
+                        .labelStyle(.iconOnly)
+                        .menuIndicator(.hidden)
+                        .help("Disk Settings · Allocated or logical size")
                     }
                     Button { load() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                        .help("Refresh")
                         .disabled(busy || (mode == .disk && folder == nil)).keyboardShortcut("r")
                     Button {
                         panelState.visible.toggle()
@@ -190,15 +214,20 @@ private struct Explorer: View {
         return VStack(alignment: .leading, spacing: 14) {
             breadcrumbs(report)
             HStack(alignment: .firstTextBaseline) {
-                Text(report.unit.text(node.size(apparent))).font(.largeTitle.bold()).monospacedDigit()
-                Text(caption(report)).foregroundStyle(.secondary)
+                Text(report.unit.text(node.size(apparent)))
+                    .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                    .monospacedDigit().fixedSize()
+                Text(caption(report)).font(.subheadline).foregroundStyle(.secondary)
             }
             if ids.isEmpty {
                 Text("No readable items in this folder.").foregroundStyle(.secondary)
                 Spacer()
             } else {
                 if node.size(apparent) > 0 {
-                    Text("Largest items · Top \(min(ids.count, 12))").font(.subheadline.bold())
+                    if ids.count > 12 {
+                        Text("Showing the largest 12 of \(ids.count) items")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     GeometryReader { geo in
                         let layout = tiles(ids, in: geo.size) { report.items[$0].size(apparent) }
                         ZStack(alignment: .topLeading) {

@@ -1,4 +1,5 @@
 APP := build/Declutter.app
+ICON := build/Declutter.icns
 BIN := $(APP)/Contents/MacOS
 TARGET := aarch64-apple-darwin
 MAC := arm64-apple-macosx14.0
@@ -11,12 +12,23 @@ NATIVE := build/processes.o $(LIB) -lproc -framework Security -framework CoreFou
 
 .PHONY: app run test native
 
-app: native
-	mkdir -p "$(BIN)"
+app: native $(ICON)
+	mkdir -p "$(BIN)" "$(APP)/Contents/Resources"
+	cp "$(ICON)" "$(APP)/Contents/Resources/"
 	cp Info.plist "$(APP)/Contents/"
 	xcrun swiftc -target $(MAC) -O $(FLAGS) App/*.swift $(NATIVE) -o "$(BIN)/Declutter"
 	codesign --force --sign - "$(APP)"
 	codesign --verify "$(APP)"
+
+$(ICON): ../web-page/favicon.png Makefile
+	mkdir -p build/Declutter.iconset
+	@set -e; for size in 16 32 128 256 512; do \
+		base="build/Declutter.iconset/icon_$${size}x$${size}"; \
+		sips -z "$$size" "$$size" "$<" --out "$$base.png" >/dev/null; \
+		double=$$((size * 2)); \
+		sips -z "$$double" "$$double" "$<" --out "$$base@2x.png" >/dev/null; \
+	done
+	iconutil -c icns build/Declutter.iconset -o "$@"
 
 run: app
 	open "$(APP)"

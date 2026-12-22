@@ -24,7 +24,7 @@ enum UnitKind {
 }
 
 struct InspectorState {
-    var visible = true
+    var visible = false
     private(set) var selection: Int?
 
     mutating func inspect(_ id: Int) {
