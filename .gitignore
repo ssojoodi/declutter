@@ -20,3 +20,12 @@ test_data/
 # Local agent settings
 /.claude/
 /.codex/
+
+# Local macOS release settings and staging
+/release.env
+/.build/
+
+# Generated macOS download and matching release metadata
+/web-page/Declutter.dmg
+/web-page/Declutter.dmg.sha256
+/web-page/release.json

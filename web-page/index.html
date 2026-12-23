@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore disk space on macOS and Linux, plus process memory and power estimates on Linux. Declutter brings interactive treemaps to your terminal.">
-  <meta property="og:title" content="Declutter — Disk, memory and power in your terminal">
-  <meta property="og:description" content="Find large folders on macOS and Linux. See which process families use the most memory and power on Linux.">
+  <meta name="description" content="Explore disk space, memory use and estimated power with interactive treemaps. Download the native Mac app or use the CLI on macOS and Linux.">
+  <meta property="og:title" content="Declutter — Disk, memory and power for Mac and the terminal">
+  <meta property="og:description" content="Explore disk space, memory use and estimated power with interactive treemaps. Download the native Mac app or use the CLI on macOS and Linux.">
   <meta property="og:image" content="https://sojoodi.com/apps/declutter/github-social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sojoodi.com/apps/declutter/github-social-preview.png">
-  <title>Declutter — Disk, memory and power in your terminal</title>
-  <link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+  <title>Declutter — Disk, memory and power for Mac and the terminal</title>
+  <link rel="icon" href="app-icon.png" type="image/png" sizes="1024x1024">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap bar">
-    <a class="brand" href="./">Declutter</a>
+    <a class="brand" href="./"><img src="app-icon.png" width="40" height="40" alt="">Declutter</a>
     <nav aria-label="Main">
       <a href="https://sojoodi.com/apps/">All apps</a>
       <a href="release-notes.html">Release notes</a>
@@ -27,17 +27,40 @@
   </header>
   <main id="main" class="wrap">
     <section class="hero">
-      <p class="eyebrow">macOS · Linux</p>
-      <h1>Explore disk, memory and power.</h1>
-      <p class="intro">Find large folders in an interactive terminal treemap on macOS and Linux. On Linux, use the same controls to explore memory use and estimated power by process.</p>
-      <div class="actions">
-        <a class="button primary" href="#install">Install Declutter</a>
-        <a class="button" href="https://github.com/ssojoodi/declutter">View on GitHub</a>
+      <div>
+        <p class="eyebrow">Native Mac app · Terminal CLI</p>
+        <h1>Explore disk, memory and power.</h1>
+        <p class="intro">See which folders take up space and which apps use the most memory and power. Click a tile to explore what’s inside.</p>
+        <div class="actions">
+          <a class="button primary" href="Declutter.dmg" download>Download for Mac</a>
+          <a class="button" href="#cli">Install the CLI</a>
+        </div>
+        <p class="requirements">Apple Silicon · macOS 14 or later · <a href="#install">Installation guide</a></p>
       </div>
-      <img class="cover" src="github-social-preview.png" width="1280" height="640" alt="Declutter promotional artwork with an illustrated blue disk usage treemap">
+      <img class="app-icon" src="app-icon.png" width="1024" height="1024" alt="">
+    </section>
+    <section id="install" class="section" aria-labelledby="mac-title">
+      <h2 id="mac-title">Get started on Mac</h2>
+      <p class="setup">Open <a href="Declutter.dmg" download>Declutter.dmg</a>, drag Declutter to Applications, then open it from there. The app is signed and notarized. <a href="Declutter.dmg.sha256">SHA-256 checksum</a></p>
+      <div class="features">
+        <article><h3>Disk space</h3><p>Press <kbd>⌘O</kbd> to choose a folder. Click through its largest tiles, compare file sizes and reveal files in Finder.</p></article>
+        <article><h3>Memory</h3><p>See how much memory an app and its helpers use together. Click a group to see the individual processes.</p></article>
+        <article><h3>Power</h3><p>Compare estimated watts by process. When energy readings are unavailable, the app shows each process’s share of CPU time.</p></article>
+      </div>
+    </section>
+    <section id="cli" class="section install" aria-labelledby="install-title">
+      <div>
+        <h2 id="install-title">Install the CLI</h2>
+        <p>On macOS or Linux, you’ll need Git, Rust, Cargo, a native linker, and Make. Run <code>declutter --help</code> for all options.</p>
+        <p><a href="https://github.com/ssojoodi/declutter">View source on GitHub</a></p>
+      </div>
+      <pre><code>git clone https://github.com/ssojoodi/declutter.git
+cd declutter
+make cli-install
+~/.local/bin/declutter "$HOME"</code></pre>
     </section>
     <section class="section" aria-labelledby="features-title">
-      <h2 id="features-title">Choose a view.</h2>
+      <h2 id="features-title">Terminal commands</h2>
       <div class="features">
         <article><h3>Disk space</h3><code>declutter .</code><p>Folders show allocated space by default. Press <kbd>S</kbd> to compare apparent sizes or <kbd>F</kbd> to list files from largest to smallest.</p></article>
         <article><h3>Memory · Linux</h3><code>declutter --mem</code><p>See which process families use the most RAM. Press <kbd>Enter</kbd> to explore a family or <kbd>F</kbd> to see individual processes and swap usage.</p></article>
@@ -45,7 +68,7 @@
       </div>
     </section>
     <section class="section demos" aria-labelledby="demo-title">
-      <h2 id="demo-title">See Declutter in action.</h2>
+      <h2 id="demo-title">In the terminal</h2>
       <figure>
         <img class="cover" src="mobile-ssh-sample.png" width="1536" height="1024" loading="lazy" alt="Two mobile SSH terminal views showing the disk usage treemap and the directory inspector">
         <figcaption>Mobile SSH sample showing the treemap and directory inspector.</figcaption>
@@ -57,16 +80,6 @@
         </picture>
         <figcaption>Declutter running in a desktop terminal.</figcaption>
       </figure>
-    </section>
-    <section id="install" class="section install" aria-labelledby="install-title">
-      <div>
-        <h2 id="install-title">Install from source.</h2>
-        <p>On macOS or Linux, you’ll need Git, Rust, Cargo, a native linker, and Make. Run <code>declutter --help</code> for all options.</p>
-      </div>
-      <pre><code>git clone https://github.com/ssojoodi/declutter.git
-cd declutter
-make install
-~/.local/bin/declutter "$HOME"</code></pre>
     </section>
   </main>
   <footer class="wrap bar footer">

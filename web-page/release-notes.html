@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="What’s new in Declutter, including allocated disk sizes and Linux process memory and power views.">
+  <meta name="description" content="What’s new in Declutter, including the native Mac app and the terminal CLI.">
   <title>Release notes — Declutter</title>
-  <link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+  <link rel="icon" href="app-icon.png" type="image/png" sizes="1024x1024">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap bar">
-    <a class="brand" href="index.html">Declutter</a>
+    <a class="brand" href="index.html"><img src="app-icon.png" width="40" height="40" alt="">Declutter</a>
     <nav aria-label="Main">
       <a href="https://sojoodi.com/apps/">All apps</a>
       <a href="release-notes.html" aria-current="page">Release notes</a>
@@ -20,9 +20,26 @@
   </header>
   <main id="main" class="wrap notes">
     <h1>Release notes</h1>
+    <section class="section" aria-labelledby="mac-release">
+      <p class="eyebrow"><time datetime="2026-12-22">December 22, 2026</time> · Version 0.1.0 · Build 1</p>
+      <h2 id="mac-release">Introducing Declutter for Mac</h2>
+      <p class="setup">Explore disk space, memory use and estimated power in a native Mac app. This first release requires an Apple Silicon Mac running macOS 14 or later.</p>
+      <h3>Find large files and folders</h3>
+      <p>Press <kbd>⌘O</kbd> to choose a folder. Click a tile to explore a subfolder, or click any folder in the path to jump back. Switch between space on disk and logical file size without rescanning.</p>
+      <p>Select a file to compare both sizes in the inspector. Choose <strong>Show in Finder</strong> to select the file in Finder without opening it.</p>
+      <h3>See what an app and its helpers use</h3>
+      <p>In Memory, click a process family to see how much memory each process uses on average. In Power, compare estimated watts by process. When energy readings are unavailable, Declutter shows each process’s share of CPU time.</p>
+      <h3>Explore beyond the largest tiles</h3>
+      <p>The inspector starts collapsed. Press <kbd>⌥⌘I</kbd> to toggle it and choose <strong>All items</strong> to see the full ranked list, including items too small for the map. Press <kbd>⌘R</kbd> to refresh the current view.</p>
+      <div class="actions">
+        <a class="button primary" href="Declutter.dmg" download>Download for Mac</a>
+        <a class="button" href="index.html#install">Installation guide</a>
+        <a class="button" href="Declutter.dmg.sha256">SHA-256 checksum</a>
+      </div>
+    </section>
     <section class="section" aria-labelledby="dec-2026">
       <p class="eyebrow"><time datetime="2026-12-16">December 16, 2026</time></p>
-      <h2 id="dec-2026">A closer look at disk, memory and power</h2>
+      <h2 id="dec-2026">Disk, memory and power in the CLI</h2>
       <h3>Disk sizes on macOS and Linux</h3>
       <p>Declutter now sizes folders by the blocks their files occupy. A 100 GB sparse disk image with 8 GB allocated adds 8 GB to the folder. Hard links count once toward allocated totals.</p>
       <p>Press <kbd>S</kbd> to switch to logical file lengths without rescanning. Press <kbd>I</kbd> on a folder or a file in the <kbd>F</kbd> list to compare both sizes. Shared blocks and snapshots can affect how much space deletion frees.</p>
@@ -31,7 +48,7 @@
       <p><code>declutter --power</code> estimates watts from CPU package energy and process CPU time. If energy counters are unavailable, the view shows CPU share instead.</p>
       <p>Both views sample for five seconds at startup. Press <kbd>Enter</kbd> to explore a family or <kbd>R</kbd> to take a fresh three-second sample.</p>
       <div class="actions">
-        <a class="button primary" href="index.html#install">Install Declutter</a>
+        <a class="button primary" href="index.html#cli">Install the CLI</a>
         <a class="button" href="https://github.com/ssojoodi/declutter/compare/2cb90e3...a0c8808">View changes on GitHub</a>
       </div>
     </section>
