@@ -54,6 +54,7 @@ pub struct App {
     pub inspecting: bool,
     pub size_mode: SizeMode,
     pub process_memory: bool,
+    pub scan_source: Option<crate::scanner::ScanSource>,
     pub config: Config,
     pub current_dir: PathBuf,
     pub dir_tree: Option<DirEntry>,
@@ -79,6 +80,7 @@ impl App {
             inspecting: false,
             size_mode: SizeMode::Allocated,
             process_memory: false,
+            scan_source: None,
             power: None,
             sample_window: std::time::Duration::ZERO,
             config,
@@ -125,6 +127,27 @@ impl App {
         }
     }
 
+    pub fn restore_disk_selection(
+        &mut self,
+        selected: Option<PathBuf>,
+        files: Option<(PathBuf, Option<PathBuf>)>,
+    ) {
+        if let Some((index, entry)) = self
+            .dir_tree
+            .iter()
+            .flat_map(|t| t.children.iter().flatten())
+            .enumerate()
+            .find(|(_, e)| Some(&e.path) == selected.as_ref())
+        {
+            self.selection.select(entry.path.clone(), index);
+        }
+        if let Some((folder, focus)) = files {
+            if self.folder().is_some_and(|entry| entry.path == folder) {
+                self.open_files(focus);
+            }
+        }
+    }
+
     pub fn update(&mut self, msg: Message) -> Command {
         if self.inspecting {
             match msg {
@@ -137,7 +160,10 @@ impl App {
             }
         }
         match msg {
-            Message::ScanComplete(tree) => {
+            Message::ScanComplete(mut tree) => {
+                if !self.process_memory && self.size_mode == SizeMode::Logical {
+                    tree.set_mode(self.size_mode);
+                }
                 self.current_dir.clone_from(&tree.path);
                 self.dir_tree = Some(tree);
                 self.state = AppState::Exploring;
@@ -228,10 +254,15 @@ impl App {
                 self.update(Message::ToggleFiles)
             }
             Message::GoUp => {
-                if matches!(self.state, AppState::Exploring) {
+                if matches!(self.state, AppState::Exploring | AppState::Error(_)) {
                     if let Some(parent) = self.history.pop() {
                         let previous = std::mem::replace(&mut self.current_dir, parent);
                         self.selection.select(previous, 0);
+                        // A nested refresh replaces the active tree. Rebuild its parent
+                        // only when navigating back, keeping hard-link accounting local.
+                        if !self.process_memory && self.get_current_tree().is_none() {
+                            return Command::Refresh;
+                        }
                     }
                 }
                 Command::None
@@ -270,8 +301,7 @@ impl App {
                 _ => Command::None,
             },
             Message::OpenShell => Command::None,
-            Message::Refresh if self.process_memory => Command::Refresh,
-            Message::Refresh => Command::None,
+            Message::Refresh => Command::Refresh,
             Message::Quit => Command::Quit,
         }
     }
@@ -316,8 +346,12 @@ impl App {
     fn select_first(&mut self) {
         if let Some(tree) = self.get_current_tree() {
             if let Some(children) = &tree.children {
-                if let Some(first) = children.first() {
-                    self.selection.select(first.path.clone(), 0);
+                if let Some((index, first)) = children
+                    .iter()
+                    .enumerate()
+                    .find(|(_, entry)| entry.is_dir || self.process_memory)
+                {
+                    self.selection.select(first.path.clone(), index);
                     return;
                 }
             }

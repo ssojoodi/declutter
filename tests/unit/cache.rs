@@ -241,3 +241,63 @@ fn length_only_cache_is_rebuilt() {
     cache.store(&tree, 100).unwrap();
     assert_eq!(cache.load(&tree.path, 101).unwrap(), Some(tree));
 }
+
+#[test]
+fn bypass_neither_creates_nor_replaces_snapshots() {
+    use crate::scanner::{CachePolicy::*, ScanSource::*};
+    let f = Fixture::new();
+    let root = f.0.join("folder");
+    fs::create_dir(&root).unwrap();
+    let dir = root.join("cache");
+    let scanner = Scanner::new(Config::default());
+    let scan = |policy| scanner.scan_at(&root, Some(&dir), policy, |_| {}).unwrap();
+    assert_eq!(scan(Bypass).1, Uncached);
+    assert!(!dir.exists());
+    assert_eq!(scan(Normal).1, Fresh);
+    let before = fs::read(dir.join("trees.sqlite3")).unwrap();
+    fs::write(root.join("new"), b"changed").unwrap();
+    let (tree, source) = scan(Bypass);
+    assert_eq!(source, Uncached);
+    assert_eq!(tree.file_count(), 1);
+    assert_eq!(before, fs::read(dir.join("trees.sqlite3")).unwrap());
+    let (tree, source) = scan(Normal);
+    assert!(matches!(source, Cached(_)));
+    assert_eq!(tree.file_count(), 0);
+    assert_eq!(scan(Refresh).1, Fresh);
+    assert_eq!(scan(Normal).0.file_count(), 1);
+}
+
+#[test]
+fn refresh_invalidates_overlapping_snapshots_only() {
+    use crate::scanner::{CachePolicy::*, ScanSource::*};
+    let f = Fixture::new();
+    let dir = f.0.join("cache");
+    let root = f.0.join("root");
+    let sub = root.join("sub");
+    let deep = sub.join("deep");
+    let peer = root.join("sub2");
+    fs::create_dir_all(&deep).unwrap();
+    fs::create_dir(&peer).unwrap();
+    fs::write(deep.join("old"), b"data").unwrap();
+    let scanner = Scanner::new(Config::default());
+    let scan = |path: &Path, policy| scanner.scan_at(path, Some(&dir), policy, |_| {}).unwrap();
+    for path in [&deep, &peer, &root] {
+        assert_eq!(scan(path, Normal).1, Fresh);
+    }
+    fs::remove_file(deep.join("old")).unwrap();
+    assert_eq!(scan(&sub, Normal).0.file_count(), 1);
+    let (tree, source) = scan(&sub, Refresh);
+    assert_eq!(source, Fresh);
+    assert_eq!(tree.file_count(), 0);
+    assert!(matches!(scan(&peer, Normal).1, Cached(_)));
+    assert_eq!(scan(&deep, Normal).0.file_count(), 0);
+    assert_eq!(scan(&root, Normal).1, Fresh);
+    assert_eq!(clear_at(&dir).unwrap(), 3);
+    assert_eq!(clear_at(&dir).unwrap(), 0);
+    let db = Connection::open(dir.join("trees.sqlite3")).unwrap();
+    let entries: i64 = db
+        .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(entries, 0);
+    assert!(peer.is_dir());
+}

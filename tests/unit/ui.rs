@@ -140,3 +140,44 @@ fn switching_size_reorders_files_and_tiles_without_losing_focus() {
     );
     assert!(app.tiles[0].1.area() > app.tiles[1].1.area());
 }
+
+#[test]
+fn refresh_preserves_logical_file_focus_and_back_navigation() {
+    use crate::app::{AppState, Command};
+    use crate::scanner::ScanSource;
+    let mut app = App::new(Default::default(), "/root".into());
+    let mut root = DirEntry::new(app.current_dir.clone(), true);
+    let mut folder = DirEntry::new(root.path.join("sub"), true);
+    let file = folder.path.join("old");
+    folder.add_child(DirEntry::new(file.clone(), false).with_size(1, false));
+    root.add_child(folder.clone());
+    app.update(Message::ScanComplete(root));
+    app.update(Message::EnterDirectory);
+    app.update(Message::ToggleSize);
+    app.update(Message::ToggleFiles);
+    assert_eq!(app.focused_entry().unwrap().path, file);
+    assert!(matches!(app.update(Message::Refresh), Command::Refresh));
+    let mut new = DirEntry::new(folder.path.join("new"), false).with_size(0, false);
+    new.usage.logical = 100;
+    folder.add_child(new);
+    let dir = folder.path.clone();
+    app.update(Message::ScanComplete(folder));
+    app.restore_disk_selection(None, Some((dir, Some(file.clone()))));
+    assert!(matches!(app.state, AppState::Files { cursor: 1, .. }));
+    assert_eq!(app.focused_entry().unwrap().path, file);
+    assert_eq!(app.get_current_tree().unwrap().total_size, 101);
+    app.scan_source = Some(ScanSource::Cached(0));
+    let mut terminal = Terminal::new(TestBackend::new(40, 20)).unwrap();
+    terminal.draw(|frame| render_ui(frame, &mut app)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("Logical | Cached"));
+    app.update(Message::GoUp);
+    assert!(matches!(app.update(Message::GoUp), Command::Refresh));
+    assert_eq!(app.current_dir, std::path::Path::new("/root"));
+}

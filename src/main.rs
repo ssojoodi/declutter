@@ -16,47 +16,90 @@ use declutter::{
     app::{App, AppState, Command},
     config::Config,
     events::{handle_key_event, Message},
-    scanner::Scanner,
+    scanner::{clear_cache, CachePolicy, ScanSource, Scanner},
     ui::render_ui,
 };
 
 mod process_memory;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Disk(CachePolicy),
+    Memory,
+    Power,
+    Clear,
+    Help,
+}
+
+fn parse_args(
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> Result<(Mode, Option<PathBuf>)> {
+    let mut mode = Mode::Disk(CachePolicy::Normal);
+    let mut folder = None;
+    let mut options = true;
+    for arg in args {
+        if options && arg == "--" {
+            options = false;
+            continue;
+        }
+        if options && arg.as_encoded_bytes().starts_with(b"-") {
+            let next = match arg.to_str() {
+                Some("-h" | "--help") => return Ok((Mode::Help, None)),
+                Some("--mem" | "--memory") => Mode::Memory,
+                Some("--power") => Mode::Power,
+                Some("--clear-cache") => Mode::Clear,
+                Some("--refresh") => Mode::Disk(CachePolicy::Refresh),
+                Some("--no-cache") => Mode::Disk(CachePolicy::Bypass),
+                _ => anyhow::bail!(
+                    "Unknown option {}. Run declutter --help for usage.",
+                    arg.to_string_lossy()
+                ),
+            };
+            anyhow::ensure!(
+                mode == Mode::Disk(CachePolicy::Normal),
+                "Choose only one mode or cache option. Run declutter --help for usage."
+            );
+            mode = next;
+        } else {
+            anyhow::ensure!(
+                folder.is_none(),
+                "Expected one folder. Run declutter --help for usage."
+            );
+            folder = Some(PathBuf::from(arg));
+        }
+    }
+    anyhow::ensure!(
+        folder.is_none() || matches!(mode, Mode::Disk(_)),
+        "This option does not accept a folder."
+    );
+    Ok((mode, folder))
+}
+
 fn main() -> Result<()> {
-    let mut arguments = std::env::args_os().skip(1);
-    let argument = arguments.next();
-    let flag = argument.as_deref().and_then(|arg| arg.to_str());
-    if matches!(flag, Some("--help" | "-h")) {
-        println!(concat!(
-            "Declutter — disk and process memory treemaps\n\n",
-            "Usage:\n",
-            "  declutter [FOLDER]    Scan a folder (default: current directory)\n",
-            "  declutter --mem       Sample Linux process memory for 5 seconds\n",
-            "  declutter --power     Estimate Linux CPU package power by process (5 seconds)\n",
-            "  declutter --memory    Alias for --mem\n",
-            "  declutter -- FOLDER   Scan a folder whose name starts with a dash\n",
-            "  declutter -h, --help  Show this help",
-        ));
+    let (mode, folder) = parse_args(std::env::args_os().skip(1))?;
+    if mode == Mode::Help {
+        println!(
+            "Declutter — disk, memory and power treemaps
+
+Usage:
+  declutter [FOLDER]            Scan a folder (default: current directory)
+  declutter --refresh [FOLDER]  Rescan and replace cached results
+  declutter --no-cache [FOLDER] Skip cache reads and writes for this session
+  declutter --clear-cache       Clear all saved folder scans and exit
+  declutter --mem, --memory     Sample Linux process memory for 5 seconds
+  declutter --power             Estimate Linux CPU package power by process (5 seconds)
+  declutter -- FOLDER           Scan a folder whose name starts with a dash
+  declutter -h, --help          Show this help
+
+Press R to rescan the current folder or refresh process measurements."
+        );
         return Ok(());
     }
-    let end_of_options = flag == Some("--");
-    let memory = matches!(flag, Some("--mem" | "--memory"));
-    let power = flag == Some("--power");
-    if !power && !memory && !end_of_options && flag.is_some_and(|flag| flag.starts_with('-')) {
-        anyhow::bail!(
-            "Unknown option {}. Run declutter --help for usage.",
-            flag.unwrap()
-        );
+    if mode == Mode::Clear {
+        let count = clear_cache().context("Could not clear the scan cache")?;
+        println!("Cleared {count} cached scans.");
+        return Ok(());
     }
-    let folder = if end_of_options {
-        arguments.next()
-    } else {
-        argument
-    };
-    anyhow::ensure!(
-        arguments.next().is_none(),
-        "Too many arguments. Run declutter --help for usage."
-    );
     if !io::stdout().is_terminal() {
         std::process::exit(1);
     }
@@ -79,12 +122,7 @@ fn main() -> Result<()> {
     // Create app
     let mut app = App::new(config.clone(), start_dir);
 
-    let result = if memory || power {
-        app.process_memory = true;
-        explore(&mut terminal, &mut app, Some(power))
-    } else {
-        run_app(&mut terminal, &mut app, Scanner::new(config))
-    };
+    let result = explore(&mut terminal, &mut app, mode);
 
     // Restore terminal
     disable_raw_mode()?;
@@ -170,11 +208,24 @@ fn measure(
     Ok(true)
 }
 
-fn run_app(
+fn scan_disk(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     app: &mut App,
-    scanner: Scanner,
-) -> Result<Option<PathBuf>> {
+    policy: CachePolicy,
+) -> Result<bool> {
+    let scanner = Scanner::new(app.config.clone());
+    let selection = app.selection.path.clone();
+    let files = if let AppState::Files { folder, .. } = &app.state {
+        Some((folder.clone(), app.focused_entry().map(|e| e.path.clone())))
+    } else {
+        None
+    };
+    app.state = AppState::Loading {
+        folder: app.current_dir.clone(),
+        tick: 0,
+    };
+    app.scan_source = None;
+    app.dir_tree = None;
     terminal.draw(|f| render_ui(f, app))?;
     let root = app.current_dir.clone();
     let latest = Arc::new(Mutex::new(root.clone()));
@@ -182,7 +233,7 @@ fn run_app(
     let worker = thread::Builder::new()
         .name("folder-index".into())
         .spawn(move || {
-            scanner.cached_scan_with_progress(&root, |path| {
+            scanner.scan_with_policy(&root, policy, |path| {
                 let mut folder = worker_folder.lock().unwrap();
                 folder.clear();
                 folder.push(path);
@@ -193,7 +244,7 @@ fn run_app(
         if event::poll(Duration::from_millis(80))? {
             if let Event::Key(key) = event::read()? {
                 if matches!(handle_key_event(key), Some(Message::Quit)) {
-                    return Ok(None);
+                    return Ok(false);
                 }
             }
         }
@@ -206,32 +257,55 @@ fn run_app(
     let result = worker
         .join()
         .map_err(|_| anyhow::anyhow!("Indexing thread stopped unexpectedly"))?;
-    app.update(match result {
-        Ok(tree) => Message::ScanComplete(tree),
-        Err(error) => Message::ScanError(error.to_string()),
-    });
-    explore(terminal, app, None)
+    match result {
+        Ok((tree, source)) => {
+            app.scan_source = Some(source);
+            app.update(Message::ScanComplete(tree));
+            app.restore_disk_selection(selection, files);
+        }
+        Err(error) => {
+            app.update(Message::ScanError(error.to_string()));
+        }
+    }
+    Ok(true)
 }
 
 fn explore(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     app: &mut App,
-    mut pending_measurement: Option<bool>,
+    mode: Mode,
 ) -> Result<Option<PathBuf>> {
+    app.process_memory = matches!(mode, Mode::Memory | Mode::Power);
+    let mut pending = Some(mode);
     loop {
-        if let Some(power) = pending_measurement.take() {
-            if !measure(terminal, app, power)? {
+        if let Some(task) = pending.take() {
+            let complete = match task {
+                Mode::Disk(policy) => scan_disk(terminal, app, policy)?,
+                Mode::Memory | Mode::Power => measure(terminal, app, task == Mode::Power)?,
+                _ => unreachable!(),
+            };
+            if !complete {
                 return Ok(None);
             }
         }
         terminal.draw(|f| render_ui(f, app))?;
 
+        if matches!(app.scan_source, Some(ScanSource::Cached(_)))
+            && !event::poll(Duration::from_secs(1))?
+        {
+            continue;
+        }
         match event::read()? {
             Event::Key(key) => {
                 if let Some(msg) = handle_key_event(key) {
                     match app.update(msg) {
                         Command::None => {}
-                        Command::Refresh => pending_measurement = Some(app.power.is_some()),
+                        Command::Refresh => {
+                            pending = Some(match mode {
+                                Mode::Disk(CachePolicy::Normal) => Mode::Disk(CachePolicy::Refresh),
+                                other => other,
+                            })
+                        }
                         Command::Quit => return Ok(None),
                         Command::OpenShell(folder) => return Ok(Some(folder)),
                     }
@@ -241,3 +315,7 @@ fn explore(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/cli.rs"]
+mod cli_tests;
