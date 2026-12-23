@@ -33,3 +33,7 @@ Gatekeeper. Allow Finder automation if prompted. A successful run writes
 `Declutter.dmg`, `Declutter.dmg.sha256` and `release.json` to `web-page/`.
 Website deployment is separate. Previous downloads are backed up under
 `.build/dmg-backups/`. Symbols and notarization reports stay in `.build/release/`.
+
+The app icon comes from `web-page/app-icon.png`. The installer uses
+`macos/dmg-background.png` at 2× resolution. If you change the artwork,
+check the icon positions in `scripts/create_dmg.sh` against the new background.

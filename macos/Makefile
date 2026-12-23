@@ -20,11 +20,7 @@ app: native $(ICON)
 	codesign --force --sign - "$(APP)"
 	codesign --verify "$(APP)"
 
-build/Icon.png: Icon.swift
-	mkdir -p build
-	xcrun swift -module-cache-path build/ModuleCache "$<" "$@"
-
-$(ICON): build/Icon.png Makefile
+$(ICON): ../web-page/app-icon.png Makefile
 	mkdir -p build/Declutter.iconset
 	@set -e; for size in 16 32 128 256 512; do \
 		base="build/Declutter.iconset/icon_$${size}x$${size}"; \
