@@ -34,6 +34,24 @@ pub(super) fn prepare_directory(path: &Path) -> std::io::Result<PathBuf> {
     path.canonicalize()
 }
 
+pub fn clear_cache() -> Result<usize> {
+    let dir = directory().ok_or_else(|| anyhow::anyhow!("Cannot locate the scan cache"))?;
+    clear_at(&dir)
+}
+
+fn clear_at(directory: &Path) -> Result<usize> {
+    let path = directory.join("trees.sqlite3");
+    if !path.try_exists()? {
+        return Ok(0);
+    }
+    // Use SQLite locking and cascading deletes so concurrent readers remain safe.
+    let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    db.pragma_update(None, "foreign_keys", true)?;
+    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    ensure!(matches!(version, 1 | 2), "unsupported tree cache version");
+    Ok(db.execute("DELETE FROM scans", [])?)
+}
+
 struct SnapshotMatch {
     completed: i64,
     scan: i64,
@@ -91,7 +109,12 @@ impl Cache {
         })
     }
 
-    pub(super) fn load(&mut self, root: &Path, now: i64) -> Result<Option<DirEntry>> {
+    #[cfg(test)]
+    fn load(&mut self, root: &Path, now: i64) -> Result<Option<DirEntry>> {
+        Ok(self.snapshot(root, now)?.map(|(tree, _)| tree))
+    }
+
+    pub(super) fn snapshot(&mut self, root: &Path, now: i64) -> Result<Option<(DirEntry, i64)>> {
         let tx = self.db.transaction()?;
         let mut best: Option<SnapshotMatch> = None;
         for ancestor in root.ancestors() {
@@ -142,10 +165,18 @@ impl Cache {
             ORDER BY id",
         )?;
         let mut rows = stmt.query([selected.scan, selected.entry])?;
-        Ok(Some(read_node(&mut rows, root, true, selected.entry)?.0))
+        Ok(Some((
+            read_node(&mut rows, root, true, selected.entry)?.0,
+            selected.completed,
+        )))
     }
 
-    pub(super) fn store(&mut self, tree: &DirEntry, completed: i64) -> Result<()> {
+    #[cfg(test)]
+    fn store(&mut self, tree: &DirEntry, completed: i64) -> Result<()> {
+        self.save(tree, completed, false)
+    }
+
+    pub(super) fn save(&mut self, tree: &DirEntry, completed: i64, refresh: bool) -> Result<()> {
         let tx = self
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -169,10 +200,31 @@ impl Cache {
             "DELETE FROM scans WHERE completed <= ?",
             [completed - MAX_AGE],
         )?;
-        tx.execute(
-            "DELETE FROM scans WHERE root=? AND depth=? AND patterns=?",
-            params![tree.path.as_os_str().as_bytes(), self.depth, self.patterns],
-        )?;
+        if refresh {
+            // Match whole path components, including non-UTF8 names. Older ancestors
+            // and descendants could otherwise reintroduce removed files.
+            let mut stmt = tx.prepare("SELECT id, root FROM scans WHERE completed <= ?")?;
+            let overlaps = stmt
+                .query_map([completed], |row| {
+                    let bytes: Vec<u8> = row.get(1)?;
+                    let path = Path::new(OsStr::from_bytes(&bytes));
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        tree.path.starts_with(path) || path.starts_with(&tree.path),
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for (id, overlaps) in overlaps {
+                if overlaps {
+                    tx.execute("DELETE FROM scans WHERE id=?", [id])?;
+                }
+            }
+        } else {
+            tx.execute(
+                "DELETE FROM scans WHERE root=? AND depth=? AND patterns=?",
+                params![tree.path.as_os_str().as_bytes(), self.depth, self.patterns],
+            )?;
+        }
         tx.execute(
             "INSERT INTO scans(root, depth, patterns, completed) VALUES(?,?,?,?)",
             key,

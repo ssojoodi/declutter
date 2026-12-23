@@ -7,6 +7,37 @@ use super::size_calculator::{file_info, FileInfo};
 use crate::config::Config;
 use crate::models::DirEntry;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CachePolicy {
+    Normal,
+    Refresh,
+    Bypass,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanSource {
+    Fresh,
+    Cached(i64),
+    Uncached,
+}
+
+impl ScanSource {
+    pub fn label(self) -> String {
+        match self {
+            Self::Fresh => "Fresh".into(),
+            Self::Uncached => "Uncached".into(),
+            Self::Cached(time) => {
+                let seconds = (super::cache::now() - time).max(0) / 1000;
+                if seconds < 60 {
+                    format!("Cached {seconds}s ago")
+                } else {
+                    format!("Cached {}m ago", seconds / 60)
+                }
+            }
+        }
+    }
+}
+
 pub struct Scanner {
     config: Config,
     classifier: Classifier,
@@ -36,38 +67,75 @@ impl Scanner {
         root: &Path,
         on_folder: impl FnMut(&Path),
     ) -> Result<DirEntry> {
-        let Ok(root) = root.canonicalize() else {
-            return self.scan_with_progress(root, on_folder);
-        };
-        match super::cache::directory() {
-            Some(directory) => self.scan_using_cache(&root, &directory, on_folder),
-            None => self.scan_with_progress(&root, on_folder),
-        }
+        self.scan_with_policy(root, CachePolicy::Normal, on_folder)
+            .map(|(tree, _)| tree)
     }
 
+    pub fn scan_with_policy(
+        &self,
+        root: &Path,
+        policy: CachePolicy,
+        on_folder: impl FnMut(&Path),
+    ) -> Result<(DirEntry, ScanSource)> {
+        let root = root.canonicalize()?;
+        self.scan_at(
+            &root,
+            super::cache::directory().as_deref(),
+            policy,
+            on_folder,
+        )
+    }
+
+    #[cfg(test)]
     pub(super) fn scan_using_cache(
         &self,
         root: &Path,
         directory: &Path,
         on_folder: impl FnMut(&Path),
     ) -> Result<DirEntry> {
-        let Ok(directory) = super::cache::prepare_directory(directory) else {
-            return self.walk(root, Some(directory.to_owned()), on_folder);
+        self.scan_at(root, Some(directory), CachePolicy::Normal, on_folder)
+            .map(|(tree, _)| tree)
+    }
+
+    pub(super) fn scan_at(
+        &self,
+        root: &Path,
+        directory: Option<&Path>,
+        policy: CachePolicy,
+        on_folder: impl FnMut(&Path),
+    ) -> Result<(DirEntry, ScanSource)> {
+        let excluded = directory
+            .map(|dir| dir.canonicalize().unwrap_or_else(|_| dir.to_owned()))
+            .filter(|dir| !root.starts_with(dir));
+        let mut cache = if policy == CachePolicy::Bypass {
+            None
+        } else {
+            excluded
+                .as_deref()
+                .and_then(|dir| super::cache::prepare_directory(dir).ok())
+                .and_then(|dir| super::cache::Cache::open(&dir, &self.config).ok())
         };
-        if root.starts_with(&directory) {
-            return self.scan_with_progress(root, on_folder);
-        }
-        let mut cache = super::cache::Cache::open(&directory, &self.config).ok();
-        if let Some(cache) = &mut cache {
-            if let Ok(Some(tree)) = cache.load(root, super::cache::now()) {
-                return Ok(tree);
+        if policy == CachePolicy::Normal {
+            if let Some(cache) = &mut cache {
+                if let Ok(Some((tree, time))) = cache.snapshot(root, super::cache::now()) {
+                    return Ok((tree, ScanSource::Cached(time)));
+                }
             }
         }
-        let tree = self.walk(root, Some(directory), on_folder)?;
-        if let Some(cache) = &mut cache {
-            let _ = cache.store(&tree, super::cache::now());
-        }
-        Ok(tree)
+        let tree = self.walk(root, excluded, on_folder)?;
+        let saved = cache.is_some_and(|mut cache| {
+            cache
+                .save(&tree, super::cache::now(), policy == CachePolicy::Refresh)
+                .is_ok()
+        });
+        Ok((
+            tree,
+            if saved {
+                ScanSource::Fresh
+            } else {
+                ScanSource::Uncached
+            },
+        ))
     }
 
     fn walk(

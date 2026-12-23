@@ -94,6 +94,21 @@ Optional settings in `.declutter.toml` control temporary-file patterns, colors, 
 
 ## Scan cache
 
+| CLI command | Effect |
+| --- | --- |
+| `declutter --refresh [FOLDER]` | Scan from disk and replace cached results. |
+| `declutter --no-cache [FOLDER]` | Skip cache reads and writes for the entire session, including refreshes. |
+| `declutter --clear-cache` | Clear all saved scans and exit. The empty SQLite database remains. |
+
+Omit the folder to use the current directory. In disk mode press **R** in the treemap
+or file list to rescan the current directory. Declutter keeps the active size mode
+and restores the selection if it still exists. A refresh invalidates older snapshots
+of the folder, its ancestors and its descendants. When you back out of a refreshed
+subfolder, Declutter rescans the parent to include the changes in its totals.
+
+The breadcrumb shows **Fresh** for a newly saved scan, **Cached** with the age of
+the original snapshot, or **Uncached** when caching is disabled or unavailable.
+
 Declutter saves completed directory scans in one per-user SQLite file. On Linux the file is
 `$XDG_CACHE_HOME/declutter/trees.sqlite3` (default `~/.cache/declutter/trees.sqlite3`).
 On macOS it is `~/Library/Caches/declutter/trees.sqlite3`. The scanner skips its own

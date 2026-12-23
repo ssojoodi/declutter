@@ -24,6 +24,7 @@ fn hints(app: &App) -> &[&str] {
         AppState::Processes { .. } => &["↑↓ select", "F/Esc close", "R refresh", "Q quit"],
         AppState::Files { .. } => &[
             "↑↓ select",
+            "R refresh",
             "S size",
             "I inspect",
             "F/Esc close",
@@ -36,10 +37,12 @@ fn hints(app: &App) -> &[&str] {
             "Esc/Backspace up",
             "Q quit",
             "F files",
+            "R refresh",
             "S size",
             "c open shell",
             "I inspect",
         ],
+        AppState::Error(_) => &["R retry", "Esc back", "Q quit"],
         _ => &["Q quit"],
     }
 }

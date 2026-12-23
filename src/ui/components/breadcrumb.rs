@@ -25,7 +25,16 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
             )
         }
     } else {
-        format!("{:?} | {}", app.size_mode, app.current_dir.display())
+        let source = app
+            .scan_source
+            .map(|s| format!(" | {}", s.label()))
+            .unwrap_or_default();
+        let prefix = format!("{:?}{} | ", app.size_mode, source);
+        let remaining = usize::from(area.width).saturating_sub(prefix.len());
+        format!(
+            "{prefix}{}",
+            crate::ui::fit_label(&app.current_dir.to_string_lossy(), remaining)
+        )
     };
     let text = Span::styled(
         crate::ui::fit_label(&path_str, area.width.into()),
